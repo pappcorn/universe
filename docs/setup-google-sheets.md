@@ -209,7 +209,9 @@ Highest precedence first:
 | 5   | `GOOGLE_APPLICATION_CREDENTIALS`                                                           | Only if nothing above is set, and only for a service-account key |
 
 Setting both 1 and 2 is refused as ambiguous. The file in 3 or 4 may also hold
-a service-account key; it is recognised by `"type": "service_account"`.
+a service-account key; it is recognised by `"type": "service_account"`. Setting
+only some of the three variables in 2 is reported as an incomplete setup, and a
+file in 5 that is not a service-account key is skipped.
 
 ---
 

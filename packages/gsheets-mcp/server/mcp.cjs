@@ -36613,6 +36613,17 @@ function loadServiceAccountFile(path, read, source) {
   }
   return asServiceAccount(json2, path);
 }
+function serviceAccountJsonOrNull(raw) {
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && parsed.type === "service_account") {
+      return parsed;
+    }
+  } catch {
+  }
+  return null;
+}
 function selectCredential(env, read = readFileOrNull) {
   const saKeyPath = clean(env.GSHEETS_SERVICE_ACCOUNT_KEY);
   const envId = clean(env.GSHEETS_CLIENT_ID);
@@ -36661,13 +36672,22 @@ function selectCredential(env, read = readFileOrNull) {
       account: typeof account === "string" ? account : void 0
     };
   }
+  const missingOauth = [
+    ["GSHEETS_CLIENT_ID", envId],
+    ["GSHEETS_CLIENT_SECRET", envSecret],
+    ["GSHEETS_REFRESH_TOKEN", envRefresh]
+  ].filter(([, value]) => !value).map(([name]) => name);
+  if (missingOauth.length > 0 && missingOauth.length < 3) {
+    throw new SheetsAccessError(
+      `The OAuth credential is only partly configured: ${missingOauth.join(
+        ", "
+      )} ${missingOauth.length === 1 ? "is" : "are"} not set. ${noAccessMessage(path)}`
+    );
+  }
   const adcPath = clean(env.GOOGLE_APPLICATION_CREDENTIALS);
   if (adcPath && !env.GSHEETS_MCP_CREDENTIALS) {
-    return loadServiceAccountFile(
-      adcPath,
-      read,
-      "GOOGLE_APPLICATION_CREDENTIALS"
-    );
+    const adc = serviceAccountJsonOrNull(read(adcPath));
+    if (adc) return asServiceAccount(adc, adcPath);
   }
   throw new SheetsAccessError(noAccessMessage(path));
 }

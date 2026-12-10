@@ -31,9 +31,11 @@
 //      OAuth credential scripts/mint-token.mjs writes, or a service-account key
 //      (recognised by "type": "service_account").
 //   4. GOOGLE_APPLICATION_CREDENTIALS — only when nothing above is configured,
-//      and only if it points at a service-account key. Consulted last so a
-//      machine-wide variable set for some other tool can never take over an
-//      install that already works.
+//      and only if it points at a service-account key (any other file is
+//      skipped). Consulted last so a machine-wide variable set for some other
+//      tool can never take over an install that already works. Setting only
+//      some of the three OAuth variables counts as configured: it is reported
+//      as incomplete, never replaced by this fallback.
 //
 // If none is present the server has no access and says so plainly.
 // No credential field is ever printed, logged, or returned by any tool.
@@ -195,6 +197,27 @@ function loadServiceAccountFile(
   return asServiceAccount(json, path);
 }
 
+/** The parsed file if it is a service-account key, else null. Never throws, so
+ *  it never quotes the file either. */
+function serviceAccountJsonOrNull(
+  raw: string | null,
+): Record<string, unknown> | null {
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      (parsed as Record<string, unknown>).type === 'service_account'
+    ) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    // not JSON: not a service-account key
+  }
+  return null;
+}
+
 /** Decide which credential to use. Pure apart from the injected reader, so
  *  the precedence (see the header of this file) is tested directly. */
 export function selectCredential(
@@ -267,16 +290,33 @@ export function selectCredential(
     };
   }
 
+  // A half-filled OAuth setup is something configured, not nothing: finishing
+  // it is the fix, so say which variable is missing instead of picking up some
+  // other identity below.
+  const missingOauth = [
+    ['GSHEETS_CLIENT_ID', envId],
+    ['GSHEETS_CLIENT_SECRET', envSecret],
+    ['GSHEETS_REFRESH_TOKEN', envRefresh],
+  ]
+    .filter(([, value]) => !value)
+    .map(([name]) => name);
+  if (missingOauth.length > 0 && missingOauth.length < 3) {
+    throw new SheetsAccessError(
+      `The OAuth credential is only partly configured: ${missingOauth.join(
+        ', ',
+      )} ${missingOauth.length === 1 ? 'is' : 'are'} not set. ${noAccessMessage(path)}`,
+    );
+  }
+
   // 4. GOOGLE_APPLICATION_CREDENTIALS — last resort, service accounts only.
   // Skipped when GSHEETS_MCP_CREDENTIALS names a file that is missing: that is
-  // a typo to report, not a cue to go looking elsewhere.
+  // a typo to report, not a cue to go looking elsewhere. A file that is not a
+  // service-account key (missing, unreadable, not JSON, or another credential
+  // type) belongs to some other tool and is skipped, not reported.
   const adcPath = clean(env.GOOGLE_APPLICATION_CREDENTIALS);
   if (adcPath && !env.GSHEETS_MCP_CREDENTIALS) {
-    return loadServiceAccountFile(
-      adcPath,
-      read,
-      'GOOGLE_APPLICATION_CREDENTIALS',
-    );
+    const adc = serviceAccountJsonOrNull(read(adcPath));
+    if (adc) return asServiceAccount(adc, adcPath);
   }
 
   throw new SheetsAccessError(noAccessMessage(path));

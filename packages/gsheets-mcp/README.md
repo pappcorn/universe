@@ -225,8 +225,10 @@ Checked in this order; the first one found wins:
    `~/.config/pappcorn-gsheets-mcp/credentials.json` (chmod 600). Usually what the setup script
    writes; a service-account key placed here is recognised by its `"type": "service_account"`.
 4. **`GOOGLE_APPLICATION_CREDENTIALS`** — only when none of the above is configured, and only if
-   it points at a service-account key. Checked last on purpose, so a machine-wide variable set
-   for another tool never takes over a setup that already works.
+   it points at a service-account key; any other file there is skipped. Checked last on purpose,
+   so a machine-wide variable set for another tool never takes over a setup that already works.
+   A half-filled OAuth setup (some of the three variables set) is reported as incomplete, never
+   replaced by this fallback.
 
 The key file's own `token_uri` is ignored: the signed assertion only ever goes to Google's token
 endpoint, `oauth2.googleapis.com`.

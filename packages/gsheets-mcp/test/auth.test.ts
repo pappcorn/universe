@@ -150,16 +150,44 @@ describe('selectCredential — precedence', () => {
     assert.equal(cred.kind, 'service_account');
   });
 
-  it('refuses a GOOGLE_APPLICATION_CREDENTIALS file that is not a service account', () => {
+  it('skips a GOOGLE_APPLICATION_CREDENTIALS file that is not a service-account key', () => {
+    // Set for some other tool: an authorized_user file, a stale path, or not
+    // JSON at all. The user still gets the setup instructions.
+    for (const reader of [
+      files({ '/adc.json': JSON.stringify({ type: 'authorized_user' }) }),
+      files({}),
+      files({ '/adc.json': 'not json' }),
+    ]) {
+      assert.throws(
+        () =>
+          selectCredential(
+            { GOOGLE_APPLICATION_CREDENTIALS: '/adc.json' },
+            reader,
+          ),
+        (err: unknown) =>
+          err instanceof SheetsAccessError &&
+          /No Google Sheets credential found/.test(err.message) &&
+          !/GOOGLE_APPLICATION_CREDENTIALS/.test(err.message),
+      );
+    }
+  });
+
+  it('a half-filled OAuth setup names the missing variable, never falls back', () => {
     assert.throws(
       () =>
         selectCredential(
-          { GOOGLE_APPLICATION_CREDENTIALS: '/adc.json' },
-          files({ '/adc.json': JSON.stringify({ type: 'authorized_user' }) }),
+          {
+            GSHEETS_CLIENT_ID: 'env-client',
+            GSHEETS_CLIENT_SECRET: 'env-secret',
+            GSHEETS_REFRESH_TOKEN: '${user_config.refresh_token}',
+            GOOGLE_APPLICATION_CREDENTIALS: '/adc.json',
+          },
+          files({ '/adc.json': saKeyFile }),
         ),
       (err: unknown) =>
         err instanceof SheetsAccessError &&
-        /not a service-account key/.test(err.message),
+        /GSHEETS_REFRESH_TOKEN is not set/.test(err.message) &&
+        !/env-secret/.test(err.message),
     );
   });
 
