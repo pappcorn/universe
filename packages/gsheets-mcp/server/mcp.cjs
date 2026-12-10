@@ -37068,6 +37068,11 @@ async function locate(nameQuery, opts = {}) {
     pageSize: String(opts.limit ?? 20),
     fields: "files(id,name,mimeType,modifiedTime,owners(emailAddress),webViewLink)",
     orderBy: "modifiedTime desc",
+    // Without corpora=allDrives, Drive searches only the default `user` corpus:
+    // a spreadsheet stored in a shared drive is silently left out (0 results,
+    // no error), even when this account can open it. The two flags below only
+    // allow shared-drive items; corpora is what actually searches them.
+    corpora: "allDrives",
     supportsAllDrives: "true",
     includeItemsFromAllDrives: "true"
   });
