@@ -12115,8 +12115,8 @@ function uint8ArrayToBase64(bytes) {
   }
   return btoa(binaryString);
 }
-function base64urlToUint8Array(base64url3) {
-  const base643 = base64url3.replace(/-/g, "+").replace(/_/g, "/");
+function base64urlToUint8Array(base64url4) {
+  const base643 = base64url4.replace(/-/g, "+").replace(/_/g, "/");
   const padding = "=".repeat((4 - base643.length % 4) % 4);
   return base64ToUint8Array(base643 + padding);
 }
@@ -36542,12 +36542,13 @@ var StdioServerTransport = class {
 };
 
 // src/core.ts
-var import_node_crypto = require("node:crypto");
+var import_node_crypto2 = require("node:crypto");
 var import_node_fs2 = require("node:fs");
 var import_node_os2 = require("node:os");
 
 // src/auth.ts
 var import_node_fs = require("node:fs");
+var import_node_crypto = require("node:crypto");
 var import_node_os = require("node:os");
 var SCOPES = [
   "https://www.googleapis.com/auth/spreadsheets",
@@ -36564,55 +36565,140 @@ var SheetsAccessError = class extends Error {
     this.name = "SheetsAccessError";
   }
 };
-function credentialsPath() {
-  return process.env.GSHEETS_MCP_CREDENTIALS || DEFAULT_CREDENTIALS_PATH;
-}
+var pretty = (path) => path.replace((0, import_node_os.homedir)(), "~");
 function noAccessMessage(path) {
-  const pretty = path.replace((0, import_node_os.homedir)(), "~");
-  return `No Google Sheets credential found. Either set GSHEETS_CLIENT_ID + GSHEETS_CLIENT_SECRET + GSHEETS_REFRESH_TOKEN in the environment, or create ${pretty} by running the one-time setup: \`npx -p @pappcorn/gsheets-mcp pappcorn-gsheets-setup --client <your-oauth-client.json>\`. Full walkthrough: README.md.`;
+  return `No Google Sheets credential found. Either set GSHEETS_CLIENT_ID + GSHEETS_CLIENT_SECRET + GSHEETS_REFRESH_TOKEN in the environment, create ${pretty(path)} by running the one-time setup: \`npx -p @pappcorn/gsheets-mcp pappcorn-gsheets-setup --client <your-oauth-client.json>\`, or point GSHEETS_SERVICE_ACCOUNT_KEY at a service-account key file. Full walkthrough: README.md.`;
 }
-var cachedCredentials = null;
-function loadCredentials() {
-  if (cachedCredentials) return cachedCredentials;
-  const clean = (v) => v && !v.includes("${") ? v : void 0;
-  const envId = clean(process.env.GSHEETS_CLIENT_ID);
-  const envSecret = clean(process.env.GSHEETS_CLIENT_SECRET);
-  const envRefresh = clean(process.env.GSHEETS_REFRESH_TOKEN);
-  if (envId && envSecret && envRefresh) {
-    cachedCredentials = {
+var readFileOrNull = (path) => {
+  try {
+    return (0, import_node_fs.readFileSync)(path, "utf8");
+  } catch {
+    return null;
+  }
+};
+var clean = (v) => v && !v.includes("${") ? v : void 0;
+function parseJsonFile(raw, path) {
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") {
+      return parsed;
+    }
+  } catch {
+  }
+  throw new SheetsAccessError(
+    `${pretty(path)} exists but is not a valid JSON credential file.`
+  );
+}
+function asServiceAccount(json2, path) {
+  const { client_email, private_key } = json2;
+  if (typeof client_email !== "string" || !client_email || typeof private_key !== "string" || !private_key) {
+    throw new SheetsAccessError(
+      `${pretty(path)} looks like a service-account key but is missing client_email or private_key. Download a fresh JSON key for the service account.`
+    );
+  }
+  return { kind: "service_account", client_email, private_key };
+}
+function loadServiceAccountFile(path, read, source) {
+  const raw = read(path);
+  if (raw === null) {
+    throw new SheetsAccessError(
+      `${source} points at ${pretty(path)}, which does not exist or cannot be read.`
+    );
+  }
+  const json2 = parseJsonFile(raw, path);
+  if (json2.type !== "service_account") {
+    throw new SheetsAccessError(
+      `${source} points at ${pretty(path)}, which is not a service-account key ("type": "service_account"). For an OAuth credential, use GSHEETS_MCP_CREDENTIALS.`
+    );
+  }
+  return asServiceAccount(json2, path);
+}
+function serviceAccountJsonOrNull(raw) {
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && parsed.type === "service_account") {
+      return parsed;
+    }
+  } catch {
+  }
+  return null;
+}
+function selectCredential(env, read = readFileOrNull) {
+  const saKeyPath = clean(env.GSHEETS_SERVICE_ACCOUNT_KEY);
+  const envId = clean(env.GSHEETS_CLIENT_ID);
+  const envSecret = clean(env.GSHEETS_CLIENT_SECRET);
+  const envRefresh = clean(env.GSHEETS_REFRESH_TOKEN);
+  const oauthInEnv = Boolean(envId && envSecret && envRefresh);
+  if (saKeyPath && oauthInEnv) {
+    throw new SheetsAccessError(
+      "Two Google credentials are configured: GSHEETS_SERVICE_ACCOUNT_KEY and the OAuth variables (GSHEETS_CLIENT_ID / GSHEETS_CLIENT_SECRET / GSHEETS_REFRESH_TOKEN). Unset one of them so it is clear which identity edits your spreadsheets."
+    );
+  }
+  if (saKeyPath) {
+    return loadServiceAccountFile(
+      saKeyPath,
+      read,
+      "GSHEETS_SERVICE_ACCOUNT_KEY"
+    );
+  }
+  if (oauthInEnv) {
+    return {
+      kind: "oauth",
       client_id: envId,
       client_secret: envSecret,
       refresh_token: envRefresh,
-      account: process.env.GSHEETS_ACCOUNT
+      account: env.GSHEETS_ACCOUNT
     };
-    return cachedCredentials;
   }
-  const path = credentialsPath();
-  let raw;
-  try {
-    raw = (0, import_node_fs.readFileSync)(path, "utf8");
-  } catch {
-    throw new SheetsAccessError(noAccessMessage(path));
+  const path = env.GSHEETS_MCP_CREDENTIALS || DEFAULT_CREDENTIALS_PATH;
+  const raw = read(path);
+  if (raw !== null) {
+    const json2 = parseJsonFile(raw, path);
+    if (json2.type === "service_account") return asServiceAccount(json2, path);
+    const { client_id, client_secret, refresh_token, account } = json2;
+    if (typeof client_id !== "string" || !client_id || typeof client_secret !== "string" || !client_secret || typeof refresh_token !== "string" || !refresh_token) {
+      throw new SheetsAccessError(
+        `${noAccessMessage(
+          path
+        )} (that file exists but is missing fields \u2014 re-run the setup script)`
+      );
+    }
+    return {
+      kind: "oauth",
+      client_id,
+      client_secret,
+      refresh_token,
+      account: typeof account === "string" ? account : void 0
+    };
   }
-  let creds;
-  try {
-    creds = JSON.parse(raw);
-  } catch {
+  const missingOauth = [
+    ["GSHEETS_CLIENT_ID", envId],
+    ["GSHEETS_CLIENT_SECRET", envSecret],
+    ["GSHEETS_REFRESH_TOKEN", envRefresh]
+  ].filter(([, value]) => !value).map(([name]) => name);
+  if (missingOauth.length > 0 && missingOauth.length < 3) {
     throw new SheetsAccessError(
-      `${noAccessMessage(
-        path
-      )} (that file exists but is not valid JSON \u2014 re-run the setup script)`
+      `The OAuth credential is only partly configured: ${missingOauth.join(
+        ", "
+      )} ${missingOauth.length === 1 ? "is" : "are"} not set. ${noAccessMessage(path)}`
     );
   }
-  if (!creds.client_id || !creds.client_secret || !creds.refresh_token) {
-    throw new SheetsAccessError(
-      `${noAccessMessage(
-        path
-      )} (that file exists but is missing fields \u2014 re-run the setup script)`
-    );
+  const adcPath = clean(env.GOOGLE_APPLICATION_CREDENTIALS);
+  if (adcPath && !env.GSHEETS_MCP_CREDENTIALS) {
+    const adc = serviceAccountJsonOrNull(read(adcPath));
+    if (adc) return asServiceAccount(adc, adcPath);
   }
-  cachedCredentials = creds;
-  return cachedCredentials;
+  throw new SheetsAccessError(noAccessMessage(path));
+}
+var cachedCredential = null;
+function loadCredential() {
+  if (!cachedCredential) cachedCredential = selectCredential(process.env);
+  return cachedCredential;
+}
+function credentialIdentity() {
+  const cred = loadCredential();
+  return cred.kind === "service_account" ? { kind: cred.kind, email: cred.client_email } : { kind: cred.kind, email: cred.account };
 }
 function readCachedToken(account) {
   if (!(0, import_node_fs.existsSync)(TOKEN_CACHE_PATH)) return null;
@@ -36646,21 +36732,54 @@ function writeCachedToken(account, access_token, expires_at) {
   } catch {
   }
 }
+var TOKEN_URL = "https://oauth2.googleapis.com/token";
+var base64url3 = (input2) => Buffer.from(input2).toString("base64url");
+function signServiceAccountJwt(key, scope, nowSeconds) {
+  const header = base64url3(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = base64url3(
+    JSON.stringify({
+      iss: key.client_email,
+      scope,
+      aud: TOKEN_URL,
+      iat: nowSeconds,
+      exp: nowSeconds + 3600
+    })
+  );
+  const signingInput = `${header}.${claims}`;
+  let signature;
+  try {
+    signature = (0, import_node_crypto.createSign)("RSA-SHA256").update(signingInput).sign(key.private_key);
+  } catch {
+    throw new SheetsAccessError(
+      "Could not sign with the service account's private_key \u2014 the key file looks damaged. Download a fresh JSON key for the service account."
+    );
+  }
+  return `${signingInput}.${base64url3(signature)}`;
+}
+function tokenRequestBody(cred, now) {
+  if (cred.kind === "service_account") {
+    return new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: signServiceAccountJwt(cred, SCOPE, now)
+    });
+  }
+  return new URLSearchParams({
+    grant_type: "refresh_token",
+    client_id: cred.client_id,
+    client_secret: cred.client_secret,
+    refresh_token: cred.refresh_token
+  });
+}
 async function getAccessToken() {
-  const creds = loadCredentials();
-  const account = creds.account || "default";
+  const cred = loadCredential();
+  const account = cred.kind === "service_account" ? `service_account:${cred.client_email}` : cred.account || "default";
   const cached2 = readCachedToken(account);
   if (cached2) return cached2;
   const now = Math.floor(Date.now() / 1e3);
-  const res = await fetch("https://oauth2.googleapis.com/token", {
+  const res = await fetch(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "refresh_token",
-      client_id: creds.client_id,
-      client_secret: creds.client_secret,
-      refresh_token: creds.refresh_token
-    })
+    body: tokenRequestBody(cred, now)
   });
   if (!res.ok) {
     const body = await res.text();
@@ -36668,6 +36787,12 @@ async function getAccessToken() {
     try {
       errorCode = JSON.parse(body).error;
     } catch {
+    }
+    if (cred.kind === "service_account") {
+      throw new SheetsAccessError(
+        `Google refused the service-account key (HTTP ${res.status}): ${body}
+Common causes: the key was deleted or disabled in the Google Cloud console, the service account itself was disabled, or the system clock is off by minutes.`
+      );
     }
     if (errorCode === "invalid_grant") {
       throw new SheetsAccessError(
@@ -36862,7 +36987,7 @@ async function find(spreadsheetId, range, query, opts = {}) {
 }
 function editToken(spreadsheetId, range, before, after) {
   const payload = JSON.stringify({ spreadsheetId, range, before, after });
-  return (0, import_node_crypto.createHash)("sha256").update(payload).digest("hex").slice(0, 16);
+  return (0, import_node_crypto2.createHash)("sha256").update(payload).digest("hex").slice(0, 16);
 }
 async function usedRowCount(spreadsheetId, range) {
   const tab = range.includes("!") ? range.slice(0, range.lastIndexOf("!")) : range;
@@ -37019,10 +37144,21 @@ async function importXlsx(fileId, opts = {}) {
     mimeType: SPREADSHEET_MIME
   };
   if (opts.parentFolderId) body.parents = [opts.parentFolderId];
-  const f = await callGoogle(`${DRIVE_BASE}/${fileId}/copy?${params.toString()}`, {
-    method: "POST",
-    body
-  });
+  let f;
+  try {
+    f = await callGoogle(`${DRIVE_BASE}/${fileId}/copy?${params.toString()}`, {
+      method: "POST",
+      body
+    });
+  } catch (err) {
+    if (err instanceof SheetsApiError && err.status === 403 && /quota/i.test(err.message) && credentialIdentity().kind === "service_account") {
+      throw new SheetsApiError(
+        403,
+        "A service account has no Drive storage of its own, so it can only create the converted Sheet inside a shared drive. Pass a `folder` that lives in a shared drive the service account is a member of (Content manager or above), or convert an .xlsx that already sits in one \u2014 the copy lands next to the original by default."
+      );
+    }
+    throw err;
+  }
   return {
     id: f.id,
     name: f.name,
@@ -37032,12 +37168,15 @@ async function importXlsx(fileId, opts = {}) {
   };
 }
 async function getAccountInfo() {
+  const identity = credentialIdentity();
   const data = await callGoogle(
     "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)"
   );
   return {
-    email: data.user?.emailAddress ?? "(unknown)",
-    displayName: data.user?.displayName
+    // For a service account the key file names the identity; prefer it.
+    email: (identity.kind === "service_account" ? identity.email : void 0) ?? data.user?.emailAddress ?? "(unknown)",
+    displayName: data.user?.displayName,
+    kind: identity.kind
   };
 }
 
@@ -37095,7 +37234,7 @@ function registerTools(server) {
   server.registerTool(
     "sheet_whoami",
     {
-      description: "Verify the credential: returns the Google account that granted the token \u2014 the account whose access this connector has, and the identity that will appear in a spreadsheet's edit history. Never prints any credential field. Use this before any write session so the human knows who is about to edit.",
+      description: "Verify the credential: returns the Google account (or service account) it acts as \u2014 the account whose access this connector has, and the identity that will appear in a spreadsheet's edit history. Never prints any credential field. Use this before any write session so the human knows who is about to edit.",
       inputSchema: {}
     },
     async () => {
@@ -37105,6 +37244,7 @@ function registerTools(server) {
           [
             `account: ${who.email}`,
             ...who.displayName ? [`name:    ${who.displayName}`] : [],
+            `type:    ${who.kind === "service_account" ? "service account" : "Google account (OAuth)"}`,
             "",
             "Edits made through this connector are attributed to that account in Google's revision history."
           ].join("\n")
@@ -37519,7 +37659,7 @@ function registerTools(server) {
           "Name for the converted Sheet. Default: the original name."
         ),
         folder: external_exports.string().optional().describe(
-          "Drive folder id to put it in. Default: the account's My Drive root."
+          "Drive folder id to put it in. Default: the same folder as the original. A service account can only create files inside a shared drive."
         )
       }
     },

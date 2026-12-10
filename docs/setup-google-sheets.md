@@ -22,7 +22,8 @@ We build option 2, and only option 2. The credential is a refresh token minted
 by logging in as one Google account, so it can only ever reach what that
 account can already reach. (A service account with domain-wide delegation, the
 other common approach, can impersonate _anyone_ in a Workspace domain and
-cannot be narrowed to one person.)
+cannot be narrowed to one person. A service account acting only as itself is
+supported — see [Alternative: a service account](#alternative-a-service-account).)
 
 ---
 
@@ -168,15 +169,49 @@ any MCP client by hand.
 
 ---
 
+## Alternative: a service account
+
+When the spreadsheets belong to a team and an **agent** should edit them, a
+service account avoids tying the connector to one person's login: no refresh
+token to expire, edits attributed to the service account in the version
+history, and access limited to exactly what was shared with it.
+
+1. Do Steps 1 and 2 (project, both APIs). Skip Steps 3 to 6: no consent screen
+   and no token to mint.
+2. **IAM & Admin → Service accounts → Create**. Open it, **Keys → Add key →
+   JSON**. Store the file somewhere only you can read (`chmod 600`).
+3. Share the work with the service account's `client_email` (it ends in
+   `.iam.gserviceaccount.com`): **Share** a spreadsheet or folder with it as
+   **Editor**, or add it as a **member** of a shared drive (_Content manager_
+   to edit, _Viewer_ for read-only).
+4. Install the plugin (Step 7) and fill in only **Service-account key file**
+   with the key's full path, or set `GSHEETS_SERVICE_ACCOUNT_KEY` when wiring
+   the server by hand.
+5. Ask the assistant to run `sheet_whoami`: it should name the service account
+   and say `type: service account`.
+
+One limit to know: a service account has **no Drive storage of its own**, so
+`sheet_import_xlsx` can only create the converted Sheet inside a **shared
+drive** where it is _Content manager_. Domain-wide delegation is not used.
+
+---
+
 ## Where the credential comes from
 
 Highest precedence first:
 
-| #   | Source                                                                                     | Who uses it                                                |
-| --- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| 1   | `GSHEETS_CLIENT_ID` + `GSHEETS_CLIENT_SECRET` + `GSHEETS_REFRESH_TOKEN` in the environment | The Claude plugin — from your OS keychain, nothing on disk |
-| 2   | `$GSHEETS_MCP_CREDENTIALS`                                                                 | Explicit per-process overrides, a second account           |
-| 3   | `~/.config/pappcorn-gsheets-mcp/credentials.json`                                          | The default; what Step 6 writes                            |
+| #   | Source                                                                                     | Who uses it                                                      |
+| --- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| 1   | `GSHEETS_SERVICE_ACCOUNT_KEY` (path to a service-account key)                              | An agent acting as a service account                             |
+| 2   | `GSHEETS_CLIENT_ID` + `GSHEETS_CLIENT_SECRET` + `GSHEETS_REFRESH_TOKEN` in the environment | The Claude plugin — from your OS keychain, nothing on disk       |
+| 3   | `$GSHEETS_MCP_CREDENTIALS`                                                                 | Explicit per-process overrides, a second account                 |
+| 4   | `~/.config/pappcorn-gsheets-mcp/credentials.json`                                          | The default; what Step 6 writes                                  |
+| 5   | `GOOGLE_APPLICATION_CREDENTIALS`                                                           | Only if nothing above is set, and only for a service-account key |
+
+Setting both 1 and 2 is refused as ambiguous. The file in 3 or 4 may also hold
+a service-account key; it is recognised by `"type": "service_account"`. Setting
+only some of the three variables in 2 is reported as an incomplete setup, and a
+file in 5 that is not a service-account key is skipped.
 
 ---
 

@@ -264,11 +264,13 @@ Useful when running from source or scripting.
 
 **Google Sheets** — read from the process environment only (no `.env` search).
 
-| Variable                                                                | Purpose                                                                                            |
-| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `GSHEETS_CLIENT_ID` / `GSHEETS_CLIENT_SECRET` / `GSHEETS_REFRESH_TOKEN` | Credential, supplied directly. Takes precedence over any file.                                     |
-| `GSHEETS_MCP_CREDENTIALS`                                               | Path to the credential file. Default `~/.config/pappcorn-gsheets-mcp/credentials.json`.            |
-| `GSHEETS_MCP_LOG_DIR`                                                   | Where the local audit log of committed writes goes. Default `~/.local/state/pappcorn-gsheets-mcp`. |
+| Variable                                                                | Purpose                                                                                                                                            |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GSHEETS_SERVICE_ACCOUNT_KEY`                                           | Path to a service-account key file. Checked first; setting it together with the three OAuth variables is refused as ambiguous.                     |
+| `GSHEETS_CLIENT_ID` / `GSHEETS_CLIENT_SECRET` / `GSHEETS_REFRESH_TOKEN` | OAuth credential, supplied directly. Takes precedence over any credential file. Setting only some of the three is reported as an incomplete setup. |
+| `GSHEETS_MCP_CREDENTIALS`                                               | Path to the credential file (OAuth, or a service-account key). Default `~/.config/pappcorn-gsheets-mcp/credentials.json`.                          |
+| `GOOGLE_APPLICATION_CREDENTIALS`                                        | Used only when nothing above is configured, and only if it points at a service-account key; any other file is skipped.                             |
+| `GSHEETS_MCP_LOG_DIR`                                                   | Where the local audit log of committed writes goes. Default `~/.local/state/pappcorn-gsheets-mcp`.                                                 |
 
 **WhatsApp**
 
