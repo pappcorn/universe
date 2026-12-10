@@ -29,7 +29,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 
-import { authHeaders } from './auth';
+import { authHeaders, credentialIdentity } from './auth';
 
 const SHEETS_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE_BASE = 'https://www.googleapis.com/drive/v3/files';
@@ -671,16 +671,37 @@ export async function importXlsx(
     mimeType: SPREADSHEET_MIME,
   };
   if (opts.parentFolderId) body.parents = [opts.parentFolderId];
-  const f = await callGoogle<{
+  let f: {
     id: string;
     name: string;
     mimeType: string;
     modifiedTime?: string;
     webViewLink?: string;
-  }>(`${DRIVE_BASE}/${fileId}/copy?${params.toString()}`, {
-    method: 'POST',
-    body,
-  });
+  };
+  try {
+    f = await callGoogle(`${DRIVE_BASE}/${fileId}/copy?${params.toString()}`, {
+      method: 'POST',
+      body,
+    });
+  } catch (err) {
+    // A service account has no storage quota of its own, so it can only create
+    // files inside a shared drive. Say that, instead of a bare 403.
+    if (
+      err instanceof SheetsApiError &&
+      err.status === 403 &&
+      /quota/i.test(err.message) &&
+      credentialIdentity().kind === 'service_account'
+    ) {
+      throw new SheetsApiError(
+        403,
+        'A service account has no Drive storage of its own, so it can only create the ' +
+          'converted Sheet inside a shared drive. Pass a `folder` that lives in a shared drive ' +
+          'the service account is a member of (Content manager or above), or convert an .xlsx ' +
+          'that already sits in one — the copy lands next to the original by default.',
+      );
+    }
+    throw err;
+  }
   return {
     id: f.id,
     name: f.name,
@@ -690,19 +711,27 @@ export async function importXlsx(
   };
 }
 
-/** Who the refresh token belongs to. Used by the whoami tool to prove which
- *  account is about to write, before anyone lets it write. */
+/** Who the credential acts as. Used by the whoami tool to prove which
+ *  account is about to write, before anyone lets it write. The call to Drive's
+ *  `about` endpoint also proves the credential works end to end. */
 export async function getAccountInfo(): Promise<{
   email: string;
   displayName?: string;
+  kind: 'oauth' | 'service_account';
 }> {
+  const identity = credentialIdentity();
   const data = await callGoogle<{
     user?: { emailAddress?: string; displayName?: string };
   }>(
     'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)',
   );
   return {
-    email: data.user?.emailAddress ?? '(unknown)',
+    // For a service account the key file names the identity; prefer it.
+    email:
+      (identity.kind === 'service_account' ? identity.email : undefined) ??
+      data.user?.emailAddress ??
+      '(unknown)',
     displayName: data.user?.displayName,
+    kind: identity.kind,
   };
 }

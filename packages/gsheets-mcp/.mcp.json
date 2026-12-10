@@ -6,7 +6,8 @@
       "env": {
         "GSHEETS_CLIENT_ID": "${user_config.client_id}",
         "GSHEETS_CLIENT_SECRET": "${user_config.client_secret}",
-        "GSHEETS_REFRESH_TOKEN": "${user_config.refresh_token}"
+        "GSHEETS_REFRESH_TOKEN": "${user_config.refresh_token}",
+        "GSHEETS_SERVICE_ACCOUNT_KEY": "${user_config.service_account_key}"
       }
     }
   }

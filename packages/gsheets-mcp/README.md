@@ -7,8 +7,9 @@ It reads only the range you ask for: ask about one cell in a 40,000-row sheet an
 comes back. Its cost is a function of what you ask for, never of how big the file is, and every
 edit to existing cells is previewed and confirmed before it lands.
 
-Uses **your own** Google OAuth app. Your credentials never leave your machine, and the
-connector can only reach what your Google account can already reach.
+Uses **your own** Google OAuth app, or a **service account** in your own Google Cloud project.
+Your credentials never leave your machine, and the connector can only reach what that identity
+can already reach.
 
 ---
 
@@ -114,6 +115,10 @@ The thing to agree on with your team before converting: if someone keeps re-uplo
 `.xlsx` every month, edits made in the converted Sheet will not appear in the next upload.
 Decide which copy is the live one, and say so out loud.
 
+With a [service account](#service-account) the converted copy must land in a **shared drive**:
+a service account has no Drive storage of its own. By default the copy goes next to the
+original, so converting an `.xlsx` that already sits in a shared drive just works.
+
 ---
 
 ## Setup
@@ -168,6 +173,29 @@ You need a Google Cloud project of your own. About ten minutes, once.
 
 8. **Verify** — ask the assistant to run `sheet_whoami`. It should name your account.
 
+### Service account
+
+For a team whose **agent** should edit spreadsheets without depending on any one person's login,
+use a service account instead of steps 3–6. There is no refresh token to expire, edits are
+attributed to the service account rather than to a person, and it reaches only what someone
+explicitly shared with it.
+
+1. In the same Google Cloud project (steps 1–2 still apply: both APIs enabled), go to
+   **IAM & Admin → Service accounts**, create one, and under **Keys** add a JSON key. Keep the
+   file on the machine that runs the assistant, readable only by you (`chmod 600`).
+2. **Share the work with it**, using its `client_email` (the address that ends in
+   `.iam.gserviceaccount.com`):
+   - a single spreadsheet or folder: **Share** it with that address, as **Editor** to allow writes;
+   - a **shared drive**: add that address as a **member** — _Content manager_ to edit and to
+     create converted Sheets, _Viewer_ for read-only.
+3. **Point the connector at the key** — the plugin's _Service-account key file_ field, or
+   `GSHEETS_SERVICE_ACCOUNT_KEY=/path/to/key.json` in the environment. Leave the three OAuth
+   fields empty.
+4. **Verify** — `sheet_whoami` should name the service account and say `type: service account`.
+
+No consent screen and no setup script are involved. Domain-wide delegation is **not** used or
+supported: the service account acts only as itself.
+
 ### Scopes
 
 | Scope            | Why                                                                                                       |
@@ -185,20 +213,28 @@ _restricted_ scope at all.
 
 ### Credentials
 
-Two ways to supply them, checked in this order:
+Checked in this order; the first one found wins:
 
-1. **Environment** — `GSHEETS_CLIENT_ID`, `GSHEETS_CLIENT_SECRET`, `GSHEETS_REFRESH_TOKEN`.
-   This is the plugin path: collected at install time, stored in your OS keychain, never
-   written to disk.
-2. **Credential file** — `$GSHEETS_MCP_CREDENTIALS`, else
-   `~/.config/pappcorn-gsheets-mcp/credentials.json` (chmod 600). This is what the setup script
-   writes.
+1. **Service-account key** — `GSHEETS_SERVICE_ACCOUNT_KEY`, the path to a JSON key (the
+   plugin's _Service-account key file_ field sets it). Setting it **and** the three OAuth
+   variables below is refused as ambiguous, so it is always clear who edits.
+2. **OAuth in the environment** — `GSHEETS_CLIENT_ID`, `GSHEETS_CLIENT_SECRET`,
+   `GSHEETS_REFRESH_TOKEN`. This is the plugin path: collected at install time, stored in your
+   OS keychain, never written to disk.
+3. **Credential file** — `$GSHEETS_MCP_CREDENTIALS`, else
+   `~/.config/pappcorn-gsheets-mcp/credentials.json` (chmod 600). Usually what the setup script
+   writes; a service-account key placed here is recognised by its `"type": "service_account"`.
+4. **`GOOGLE_APPLICATION_CREDENTIALS`** — only when none of the above is configured, and only if
+   it points at a service-account key. Checked last on purpose, so a machine-wide variable set
+   for another tool never takes over a setup that already works.
 
-**Why 3-legged OAuth and not a service account with domain-wide delegation:** domain-wide
-delegation can impersonate _any_ user in a Workspace domain and cannot be narrowed to one
-person. A refresh token minted by logging in as one account can only ever reach what that
-account can already reach. For a tool that edits shared spreadsheets, that difference is the
-whole security story.
+The key file's own `token_uri` is ignored: the signed assertion only ever goes to Google's token
+endpoint, `oauth2.googleapis.com`.
+
+**Why no domain-wide delegation:** delegation lets a service account impersonate _any_ user in a
+Workspace domain, and cannot be narrowed to one person. A refresh token minted by logging in as
+one account, or a service account acting as itself, can only ever reach what was shared with that
+identity. For a tool that edits shared spreadsheets, that difference is the whole security story.
 
 ---
 
@@ -213,6 +249,9 @@ whole security story.
 | `sheet_locate` fails, `sheet_whoami` works | The token lacks `drive.readonly`: add the scope and re-mint. (With the Drive API off, `sheet_whoami` and minting fail too.)                      |
 | "over the 5000-cell read limit"            | Working as designed. Use `sheet_find` to locate rows, then read those.                                                                           |
 | A write is REFUSED with a fresh preview    | Someone edited the range after the preview. Read the new before/after and confirm again.                                                         |
+| "Two Google credentials are configured"    | Both a service-account key and the OAuth variables are set. Clear the one you don't want.                                                        |
+| Service account: `404` on a known file     | The file, its folder or its shared drive was not shared with the service account's `client_email`.                                               |
+| Service account: `sheet_import_xlsx` fails | It has no Drive storage of its own. Convert into a shared drive where it is _Content manager_ (pass `folder`, or keep the `.xlsx` there).        |
 
 ---
 
