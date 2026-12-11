@@ -292,12 +292,16 @@ describe('token renewal', () => {
     const real = globalThis.fetch;
     const fetchMs = LOCK.fetchMs;
     LOCK.fetchMs = 50;
+    // A real hung request holds a socket open; this stand-in holds a timer,
+    // since AbortSignal.timeout's own timer does not keep the process alive.
     globalThis.fetch = ((_: unknown, init: { signal?: AbortSignal }) =>
-      new Promise((_r, reject) =>
-        init.signal?.addEventListener('abort', () =>
-          reject(init.signal?.reason),
-        ),
-      )) as typeof fetch;
+      new Promise((_r, reject) => {
+        const keepAlive = setInterval(() => undefined, 1000);
+        init.signal?.addEventListener('abort', () => {
+          clearInterval(keepAlive);
+          reject(init.signal?.reason);
+        });
+      })) as typeof fetch;
     try {
       assert.ok(LOCK.fetchMs < LOCK.staleMs);
       await assert.rejects(
