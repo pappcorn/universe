@@ -2236,15 +2236,15 @@ var require_resolve = __commonJS({
       }
       return count;
     }
-    function getFullPath(resolver, id = "", normalize) {
+    function getFullPath(resolver2, id = "", normalize) {
       if (normalize !== false)
         id = normalizeId(id);
-      const p = resolver.parse(id);
-      return _getFullPath(resolver, p);
+      const p = resolver2.parse(id);
+      return _getFullPath(resolver2, p);
     }
     exports2.getFullPath = getFullPath;
-    function _getFullPath(resolver, p) {
-      const serialized = resolver.serialize(p);
+    function _getFullPath(resolver2, p) {
+      const serialized = resolver2.serialize(p);
       return serialized.split("#")[0] + "#";
     }
     exports2._getFullPath = _getFullPath;
@@ -2253,9 +2253,9 @@ var require_resolve = __commonJS({
       return id ? id.replace(TRAILING_SLASH_HASH, "") : "";
     }
     exports2.normalizeId = normalizeId;
-    function resolveUrl(resolver, baseId, id) {
+    function resolveUrl(resolver2, baseId, id) {
       id = normalizeId(id);
-      return resolver.resolve(baseId, id);
+      return resolver2.resolve(baseId, id);
     }
     exports2.resolveUrl = resolveUrl;
     var ANCHOR = /^[a-z_][-a-z0-9._]*$/i;
@@ -2851,10 +2851,10 @@ var require_ref_error = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     var resolve_1 = require_resolve();
     var MissingRefError = class extends Error {
-      constructor(resolver, baseId, ref, msg) {
+      constructor(resolver2, baseId, ref, msg) {
         super(msg || `can't resolve reference ${ref} from id ${baseId}`);
-        this.missingRef = (0, resolve_1.resolveUrl)(resolver, baseId, ref);
-        this.missingSchema = (0, resolve_1.normalizeId)((0, resolve_1.getFullPath)(resolver, this.missingRef));
+        this.missingRef = (0, resolve_1.resolveUrl)(resolver2, baseId, ref);
+        this.missingSchema = (0, resolve_1.normalizeId)((0, resolve_1.getFullPath)(resolver2, this.missingRef));
       }
     };
     exports2.default = MissingRefError;
@@ -34008,15 +34008,15 @@ var Protocol = class {
               if (queuedMessage.type === "response" || queuedMessage.type === "error") {
                 const message = queuedMessage.message;
                 const requestId = message.id;
-                const resolver = this._requestResolvers.get(requestId);
-                if (resolver) {
+                const resolver2 = this._requestResolvers.get(requestId);
+                if (resolver2) {
                   this._requestResolvers.delete(requestId);
                   if (queuedMessage.type === "response") {
-                    resolver(message);
+                    resolver2(message);
                   } else {
                     const errorMessage = message;
                     const error62 = new McpError(errorMessage.error.code, errorMessage.error.message, errorMessage.error.data);
-                    resolver(error62);
+                    resolver2(error62);
                   }
                 } else {
                   const messageType = queuedMessage.type === "response" ? "Response" : "Error";
@@ -34356,14 +34356,14 @@ var Protocol = class {
   }
   _onresponse(response) {
     const messageId = Number(response.id);
-    const resolver = this._requestResolvers.get(messageId);
-    if (resolver) {
+    const resolver2 = this._requestResolvers.get(messageId);
+    if (resolver2) {
       this._requestResolvers.delete(messageId);
       if (isJSONRPCResultResponse(response)) {
-        resolver(response);
+        resolver2(response);
       } else {
         const error62 = new McpError(response.error.code, response.error.message, response.error.data);
-        resolver(error62);
+        resolver2(error62);
       }
       return;
     }
@@ -34809,9 +34809,9 @@ var Protocol = class {
       for (const message of messages) {
         if (message.type === "request" && isJSONRPCRequest(message.message)) {
           const requestId = message.message.id;
-          const resolver = this._requestResolvers.get(requestId);
-          if (resolver) {
-            resolver(new McpError(ErrorCode.InternalError, "Task cancelled or completed"));
+          const resolver2 = this._requestResolvers.get(requestId);
+          if (resolver2) {
+            resolver2(new McpError(ErrorCode.InternalError, "Task cancelled or completed"));
             this._requestResolvers.delete(requestId);
           } else {
             this._onerror(new Error(`Resolver missing for request ${requestId} during task ${taskId} cleanup`));
@@ -37580,6 +37580,7 @@ function logAction(entry) {
 
 // src/article.ts
 var import_node_crypto3 = require("node:crypto");
+var import_promises = require("node:dns/promises");
 var import_node_net = require("node:net");
 var import_node_path2 = require("node:path");
 var MAX_ARTICLE_TITLE_CHARS = 399;
@@ -37694,21 +37695,48 @@ function readThumbnail(path) {
   }
   return withSize({ ...m, type: sniffed, from: path });
 }
-function refusedHost(host) {
-  const h = host.replace(/^\[|\]$/g, "").toLowerCase();
-  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local"))
-    return true;
-  const v = (0, import_node_net.isIP)(h);
+function isNonPublicAddress(ip) {
+  const v = (0, import_node_net.isIP)(ip);
   if (v === 4) {
-    const [a, b] = h.split(".").map(Number);
-    return a === 0 || a === 10 || a === 127 || a === 100 && b >= 64 && b <= 127 || a === 169 && b === 254 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168;
+    const [a, b] = ip.split(".").map(Number);
+    return a === 0 || a === 10 || a === 127 || a === 100 && b >= 64 && b <= 127 || a === 169 && b === 254 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168 || a === 192 && b === 0 || a === 198 && (b === 18 || b === 19) || a >= 224;
   }
-  if (v === 6) {
-    return h === "::" || h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80") || h.startsWith("::ffff:");
-  }
-  return false;
+  if (v !== 6) return true;
+  const g = expandIpv6(ip);
+  if (!g) return true;
+  const v4 = (hi, lo) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+  const zero = (from, to) => g.slice(from, to).every((x) => x === 0);
+  if (zero(0, 8) || zero(0, 7) && g[7] === 1) return true;
+  if (zero(0, 5) && g[5] === 65535) return isNonPublicAddress(v4(g[6], g[7]));
+  if (zero(0, 6)) return isNonPublicAddress(v4(g[6], g[7]));
+  if (g[0] === 100 && g[1] === 65435 && zero(2, 6))
+    return isNonPublicAddress(v4(g[6], g[7]));
+  if (g[0] === 8194) return isNonPublicAddress(v4(g[1], g[2]));
+  return (g[0] & 65024) === 64512 || // unique local fc00::/7
+  (g[0] & 65472) === 65152 || // link-local fe80::/10
+  (g[0] & 65472) === 65216 || // site-local fec0::/10
+  (g[0] & 65280) === 65280;
 }
-function assertFetchable(raw, what) {
+function expandIpv6(ip) {
+  let s = ip.toLowerCase();
+  const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(s);
+  if (dotted) {
+    const [a, b, c, d] = dotted[1].split(".").map(Number);
+    s = `${s.slice(0, -dotted[1].length)}${(a << 8 | b).toString(16)}:${(c << 8 | d).toString(16)}`;
+  }
+  const halves = s.split("::");
+  if (halves.length > 2) return void 0;
+  const parse3 = (p) => p ? p.split(":").map((x) => parseInt(x, 16)) : [];
+  const head = parse3(halves[0]);
+  const tail = halves.length === 2 ? parse3(halves[1]) : [];
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  const g = [...head, ...Array(Math.max(fill, 0)).fill(0), ...tail];
+  return g.length === 8 && g.every((x) => Number.isInteger(x) && x >= 0 && x <= 65535) ? g : void 0;
+}
+var resolver = {
+  lookup: async (host) => (await (0, import_promises.lookup)(host, { all: true, verbatim: true })).map((r) => r.address)
+};
+async function assertFetchable(raw, what) {
   let u;
   try {
     u = new URL(raw);
@@ -37723,47 +37751,69 @@ function assertFetchable(raw, what) {
   if (u.username || u.password) {
     throw new Error(`${what} must not carry a user name or password.`);
   }
-  if (refusedHost(u.hostname)) {
-    throw new Error(
-      `${what} points at ${u.hostname}, a local or private address. Use a public https URL or a local file path.`
-    );
+  const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase().replace(/\.+$/, "");
+  const refuse = () => new Error(
+    `${what} points at ${u.hostname}, a local or private address. Use a public https URL or a local file path.`
+  );
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal"))
+    throw refuse();
+  if ((0, import_node_net.isIP)(host)) {
+    if (isNonPublicAddress(host)) throw refuse();
+    return u;
   }
+  let addresses;
+  try {
+    addresses = await resolver.lookup(host);
+  } catch {
+    throw new Error(`${what}: the host ${u.hostname} does not resolve.`);
+  }
+  if (!addresses.length || addresses.some(isNonPublicAddress)) throw refuse();
   return u;
 }
+var MAX_THUMBNAIL_REDIRECTS = 5;
 async function fetchThumbnail(url2) {
-  const u = assertFetchable(url2, "article_thumbnail");
+  const signal = AbortSignal.timeout(THUMBNAIL_FETCH_TIMEOUT_MS);
+  let u = await assertFetchable(url2, "article_thumbnail");
   let res;
-  try {
-    res = await fetch(u.toString(), {
-      method: "GET",
-      headers: { Accept: "image/png, image/jpeg, image/gif" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(THUMBNAIL_FETCH_TIMEOUT_MS)
-    });
-  } catch (err) {
-    const why = err instanceof Error ? err.message : String(err);
-    throw new Error(
-      `Could not download the thumbnail from ${u.hostname}: ${why}`
+  for (let hop = 0; ; hop++) {
+    try {
+      res = await fetch(u.toString(), {
+        method: "GET",
+        headers: { Accept: "image/png, image/jpeg, image/gif" },
+        redirect: "manual",
+        signal
+      });
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      throw new Error(
+        `Could not download the thumbnail from ${u.hostname}: ${why}`
+      );
+    }
+    if (res.status < 300 || res.status > 399) break;
+    const location = res.headers.get("location");
+    await res.body?.cancel().catch(() => void 0);
+    if (!location) {
+      throw new Error(
+        `Could not download the thumbnail: ${u.hostname} answered HTTP ${res.status} with no redirect target.`
+      );
+    }
+    if (hop >= MAX_THUMBNAIL_REDIRECTS) {
+      throw new Error(
+        `The thumbnail URL redirected more than ${MAX_THUMBNAIL_REDIRECTS} times.`
+      );
+    }
+    u = await assertFetchable(
+      new URL(location, u).toString(),
+      "The thumbnail redirect"
     );
   }
-  if (res.url) assertFetchable(res.url, "The thumbnail redirect");
   if (!res.ok) {
+    await res.body?.cancel().catch(() => void 0);
     throw new Error(
       `Could not download the thumbnail: ${u.hostname} answered HTTP ${res.status}.`
     );
   }
-  const declared = Number(res.headers.get("content-length") ?? "");
-  if (declared > MAX_THUMBNAIL_DOWNLOAD_BYTES) {
-    throw new Error(
-      `The thumbnail is ${(declared / 1048576).toFixed(1)} MB; the limit for a thumbnail is ${MAX_THUMBNAIL_DOWNLOAD_BYTES / 1048576} MB.`
-    );
-  }
-  const data = Buffer.from(await res.arrayBuffer());
-  if (data.length > MAX_THUMBNAIL_DOWNLOAD_BYTES) {
-    throw new Error(
-      `The thumbnail is over ${MAX_THUMBNAIL_DOWNLOAD_BYTES / 1048576} MB.`
-    );
-  }
+  const data = await readCapped(res, MAX_THUMBNAIL_DOWNLOAD_BYTES);
   if (!data.length)
     throw new Error("The thumbnail URL returned an empty file.");
   const type = sniffImageType(data);
@@ -37773,17 +37823,48 @@ async function fetchThumbnail(url2) {
       `The thumbnail at ${u.hostname} is not a JPG, PNG or GIF (${ct}). LinkedIn accepts only those three; WebP and SVG are refused. Point to a JPG or PNG version, or download it and pass a local file.`
     );
   }
-  const name = decodeURIComponent((0, import_node_path2.basename)(u.pathname)) || "thumbnail";
+  const raw = (0, import_node_path2.basename)(new URL(url2).pathname);
+  let name;
+  try {
+    name = decodeURIComponent(raw);
+  } catch {
+    name = raw;
+  }
   return withSize({
     kind: "image",
     path: url2,
-    name,
+    name: name || "thumbnail",
     type,
     bytes: data.length,
     sha256: (0, import_node_crypto3.createHash)("sha256").update(data).digest("hex"),
     data,
     from: url2
   });
+}
+async function readCapped(res, max) {
+  const tooBig = () => new Error(
+    `The thumbnail is over ${max / 1048576} MB, the limit for a thumbnail.`
+  );
+  const declared = Number(res.headers.get("content-length") ?? "");
+  if (declared > max) {
+    await res.body?.cancel().catch(() => void 0);
+    throw tooBig();
+  }
+  if (!res.body) return Buffer.alloc(0);
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (; ; ) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => void 0);
+      throw tooBig();
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks);
 }
 function thumbnailAdvice(t) {
   if (!t.width || !t.height) {

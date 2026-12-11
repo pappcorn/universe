@@ -23,6 +23,7 @@
 // are the bytes that get uploaded.
 
 import { createHash } from 'node:crypto';
+import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { basename } from 'node:path';
 
@@ -206,16 +207,14 @@ export function readThumbnail(path: string): Thumbnail {
   return withSize({ ...m, type: sniffed, from: path });
 }
 
-/** Hosts a thumbnail URL may not name: this machine and private networks. The
- *  check is on the literal host; it keeps an assistant from being steered into
- *  publishing something from the local network, not a full SSRF defense. */
-function refusedHost(host: string): boolean {
-  const h = host.replace(/^\[|\]$/g, '').toLowerCase();
-  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local'))
-    return true;
-  const v = isIP(h);
+/** Whether an IP address is this machine, a private or shared network,
+ *  link-local, multicast or reserved: anywhere a thumbnail must not come from.
+ *  IPv6 forms that embed an IPv4 address (mapped, compatible, NAT64, 6to4) are
+ *  judged by the IPv4 address they carry. */
+export function isNonPublicAddress(ip: string): boolean {
+  const v = isIP(ip);
   if (v === 4) {
-    const [a, b] = h.split('.').map(Number);
+    const [a, b] = ip.split('.').map(Number);
     return (
       a === 0 ||
       a === 10 ||
@@ -223,23 +222,67 @@ function refusedHost(host: string): boolean {
       (a === 100 && b >= 64 && b <= 127) ||
       (a === 169 && b === 254) ||
       (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168)
+      (a === 192 && b === 168) ||
+      (a === 192 && b === 0) ||
+      (a === 198 && (b === 18 || b === 19)) ||
+      a >= 224
     );
   }
-  if (v === 6) {
-    return (
-      h === '::' ||
-      h === '::1' ||
-      h.startsWith('fc') ||
-      h.startsWith('fd') ||
-      h.startsWith('fe80') ||
-      h.startsWith('::ffff:')
-    );
-  }
-  return false;
+  if (v !== 6) return true;
+  const g = expandIpv6(ip);
+  if (!g) return true;
+  const v4 = (hi: number, lo: number) =>
+    `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
+  const zero = (from: number, to: number) =>
+    g.slice(from, to).every((x) => x === 0);
+  if (zero(0, 8) || (zero(0, 7) && g[7] === 1)) return true; // :: and ::1
+  if (zero(0, 5) && g[5] === 0xffff) return isNonPublicAddress(v4(g[6], g[7]));
+  if (zero(0, 6)) return isNonPublicAddress(v4(g[6], g[7])); // ::a.b.c.d
+  if (g[0] === 0x64 && g[1] === 0xff9b && zero(2, 6))
+    return isNonPublicAddress(v4(g[6], g[7])); // NAT64
+  if (g[0] === 0x2002) return isNonPublicAddress(v4(g[1], g[2])); // 6to4
+  return (
+    (g[0] & 0xfe00) === 0xfc00 || // unique local fc00::/7
+    (g[0] & 0xffc0) === 0xfe80 || // link-local fe80::/10
+    (g[0] & 0xffc0) === 0xfec0 || // site-local fec0::/10
+    (g[0] & 0xff00) === 0xff00 // multicast
+  );
 }
 
-function assertFetchable(raw: string, what: string): URL {
+/** Eight 16-bit groups, or undefined when the text is not an IPv6 address. */
+function expandIpv6(ip: string): number[] | undefined {
+  let s = ip.toLowerCase();
+  const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(s);
+  if (dotted) {
+    const [a, b, c, d] = dotted[1].split('.').map(Number);
+    s = `${s.slice(0, -dotted[1].length)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = s.split('::');
+  if (halves.length > 2) return undefined;
+  const parse = (p: string) =>
+    p ? p.split(':').map((x) => parseInt(x, 16)) : [];
+  const head = parse(halves[0]);
+  const tail = halves.length === 2 ? parse(halves[1]) : [];
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  const g = [...head, ...Array(Math.max(fill, 0)).fill(0), ...tail];
+  return g.length === 8 &&
+    g.every((x) => Number.isInteger(x) && x >= 0 && x <= 0xffff)
+    ? g
+    : undefined;
+}
+
+/** How a host name becomes addresses. Replaceable in tests, which run offline. */
+export const resolver = {
+  lookup: async (host: string): Promise<string[]> =>
+    (await lookup(host, { all: true, verbatim: true })).map((r) => r.address),
+};
+
+/** Refuse a thumbnail URL that is not public https: wrong scheme, a user name
+ *  or password, or a host that is, or resolves to, a non-public address. Run
+ *  on the first URL and on every redirect before it is requested. The name is
+ *  resolved here and again by fetch, so a DNS answer that changes in between
+ *  is not covered; the request carries no credential either way. */
+async function assertFetchable(raw: string, what: string): Promise<URL> {
   let u: URL;
   try {
     u = new URL(raw);
@@ -254,53 +297,88 @@ function assertFetchable(raw: string, what: string): URL {
   if (u.username || u.password) {
     throw new Error(`${what} must not carry a user name or password.`);
   }
-  if (refusedHost(u.hostname)) {
-    throw new Error(
+  const host = u.hostname
+    .replace(/^\[|\]$/g, '')
+    .toLowerCase()
+    .replace(/\.+$/, '');
+  const refuse = () =>
+    new Error(
       `${what} points at ${u.hostname}, a local or private address. Use a public https URL ` +
         'or a local file path.',
     );
+  if (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  )
+    throw refuse();
+  if (isIP(host)) {
+    if (isNonPublicAddress(host)) throw refuse();
+    return u;
   }
+  let addresses: string[];
+  try {
+    addresses = await resolver.lookup(host);
+  } catch {
+    throw new Error(`${what}: the host ${u.hostname} does not resolve.`);
+  }
+  if (!addresses.length || addresses.some(isNonPublicAddress)) throw refuse();
   return u;
 }
 
+/** At most this many redirects are followed, each one checked first. */
+export const MAX_THUMBNAIL_REDIRECTS = 5;
+
 /** Download the thumbnail the person named. A plain GET: no Authorization, no
- *  cookie, nothing about the user or the Page is sent. */
+ *  cookie, nothing about the user or the Page is sent. Redirects are followed
+ *  by hand, so each hop is checked before it is requested, and the body is
+ *  read as a stream and cut off at the size cap, whatever the headers say. */
 export async function fetchThumbnail(url: string): Promise<Thumbnail> {
-  const u = assertFetchable(url, 'article_thumbnail');
+  const signal = AbortSignal.timeout(THUMBNAIL_FETCH_TIMEOUT_MS);
+  let u = await assertFetchable(url, 'article_thumbnail');
   let res: Response;
-  try {
-    res = await fetch(u.toString(), {
-      method: 'GET',
-      headers: { Accept: 'image/png, image/jpeg, image/gif' },
-      redirect: 'follow',
-      signal: AbortSignal.timeout(THUMBNAIL_FETCH_TIMEOUT_MS),
-    });
-  } catch (err) {
-    const why = err instanceof Error ? err.message : String(err);
-    throw new Error(
-      `Could not download the thumbnail from ${u.hostname}: ${why}`,
+  for (let hop = 0; ; hop++) {
+    try {
+      res = await fetch(u.toString(), {
+        method: 'GET',
+        headers: { Accept: 'image/png, image/jpeg, image/gif' },
+        redirect: 'manual',
+        signal,
+      });
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      throw new Error(
+        `Could not download the thumbnail from ${u.hostname}: ${why}`,
+      );
+    }
+    if (res.status < 300 || res.status > 399) break;
+    const location = res.headers.get('location');
+    await res.body?.cancel().catch(() => undefined);
+    if (!location) {
+      throw new Error(
+        `Could not download the thumbnail: ${u.hostname} answered HTTP ${res.status} with no ` +
+          'redirect target.',
+      );
+    }
+    if (hop >= MAX_THUMBNAIL_REDIRECTS) {
+      throw new Error(
+        `The thumbnail URL redirected more than ${MAX_THUMBNAIL_REDIRECTS} times.`,
+      );
+    }
+    u = await assertFetchable(
+      new URL(location, u).toString(),
+      'The thumbnail redirect',
     );
   }
-  // A redirect may not leave https or land on a local address.
-  if (res.url) assertFetchable(res.url, 'The thumbnail redirect');
   if (!res.ok) {
+    await res.body?.cancel().catch(() => undefined);
     throw new Error(
       `Could not download the thumbnail: ${u.hostname} answered HTTP ${res.status}.`,
     );
   }
-  const declared = Number(res.headers.get('content-length') ?? '');
-  if (declared > MAX_THUMBNAIL_DOWNLOAD_BYTES) {
-    throw new Error(
-      `The thumbnail is ${(declared / 1048576).toFixed(1)} MB; the limit for a thumbnail is ` +
-        `${MAX_THUMBNAIL_DOWNLOAD_BYTES / 1048576} MB.`,
-    );
-  }
-  const data = Buffer.from(await res.arrayBuffer());
-  if (data.length > MAX_THUMBNAIL_DOWNLOAD_BYTES) {
-    throw new Error(
-      `The thumbnail is over ${MAX_THUMBNAIL_DOWNLOAD_BYTES / 1048576} MB.`,
-    );
-  }
+  const data = await readCapped(res, MAX_THUMBNAIL_DOWNLOAD_BYTES);
   if (!data.length)
     throw new Error('The thumbnail URL returned an empty file.');
   const type = sniffImageType(data);
@@ -312,17 +390,51 @@ export async function fetchThumbnail(url: string): Promise<Thumbnail> {
         'and pass a local file.',
     );
   }
-  const name = decodeURIComponent(basename(u.pathname)) || 'thumbnail';
+  const raw = basename(new URL(url).pathname);
+  let name: string;
+  try {
+    name = decodeURIComponent(raw);
+  } catch {
+    name = raw;
+  }
   return withSize({
     kind: 'image',
     path: url,
-    name,
+    name: name || 'thumbnail',
     type,
     bytes: data.length,
     sha256: createHash('sha256').update(data).digest('hex'),
     data,
     from: url,
   });
+}
+
+/** The body, decoded, stopping the read as soon as it passes `max` bytes. */
+async function readCapped(res: Response, max: number): Promise<Buffer> {
+  const tooBig = () =>
+    new Error(
+      `The thumbnail is over ${max / 1048576} MB, the limit for a thumbnail.`,
+    );
+  const declared = Number(res.headers.get('content-length') ?? '');
+  if (declared > max) {
+    await res.body?.cancel().catch(() => undefined);
+    throw tooBig();
+  }
+  if (!res.body) return Buffer.alloc(0);
+  const reader = res.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => undefined);
+      throw tooBig();
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks);
 }
 
 /** Lines the preview shows about the thumbnail's proportions. Advice only: the

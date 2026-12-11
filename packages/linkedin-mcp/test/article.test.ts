@@ -28,11 +28,21 @@ after(() => {
   files.cleanup();
 });
 
-import { imageSize, sniffImageType } from '../src/article';
+import {
+  imageSize,
+  isNonPublicAddress,
+  MAX_THUMBNAIL_DOWNLOAD_BYTES,
+  resolver,
+  sniffImageType,
+} from '../src/article';
 import { UPLOAD_POLL } from '../src/core';
 import { registerTools } from '../src/tools';
 
 UPLOAD_POLL.intervalMs = 0;
+
+// Tests run offline: names resolve from this table, public unless listed.
+const dns: Record<string, string[]> = { 'rebind.example.net': ['10.0.0.5'] };
+resolver.lookup = async (host: string) => dns[host] ?? ['203.0.113.10'];
 
 /** A PNG header: enough for the type and size to be read. */
 function png(width: number, height: number, salt = ''): Buffer {
@@ -48,10 +58,15 @@ function png(width: number, height: number, salt = ''): Buffer {
 const THUMB_URL = 'https://media.example.org/blog/og-card.png';
 let thumbBody: Buffer = png(1200, 627);
 let thumbType = 'image/png';
+/** path → Location, for hosts that redirect. */
+const redirects: Record<string, string> = {};
 
 const li = fakeLinkedIn((c: Call) => {
   const u = new URL(c.url);
-  if (u.hostname === 'media.example.org') {
+  if (redirects[c.url]) {
+    return { status: 302, headers: { location: redirects[c.url] } };
+  }
+  if (u.hostname === 'media.example.org' || u.hostname === 'cdn.example.org') {
     return { bytes: thumbBody, headers: { 'content-type': thumbType } };
   }
   if (u.pathname === '/rest/organizations/1234567') {
@@ -92,6 +107,8 @@ const call = captureTools(registerTools as never);
 const posts = () =>
   li.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/rest/posts'));
 const uploads = () => li.calls.filter((c) => c.method === 'PUT');
+const offLinkedIn = () =>
+  li.calls.filter((c) => !new URL(c.url).hostname.endsWith('linkedin.com'));
 const thumbGets = () =>
   li.calls.filter((c) => new URL(c.url).hostname === 'media.example.org');
 
@@ -99,6 +116,7 @@ beforeEach(() => {
   li.calls.length = 0;
   thumbBody = png(1200, 627);
   thumbType = 'image/png';
+  for (const k of Object.keys(redirects)) delete redirects[k];
 });
 
 const card = {
@@ -216,6 +234,12 @@ describe('linkedin_post — article card, preview', () => {
       'https://127.0.0.1/og.png',
       'https://192.168.1.10/og.png',
       'https://[::1]/og.png',
+      'https://localhost./og.png',
+      'https://[::127.0.0.1]/og.png',
+      'https://[::ffff:10.0.0.1]/og.png',
+      'https://[fe90::1]/og.png',
+      'https://printer.local/og.png',
+      'https://rebind.example.net/og.png',
     ]) {
       const out = await call('linkedin_post', {
         ...card,
@@ -227,7 +251,67 @@ describe('linkedin_post — article card, preview', () => {
         bad,
       );
     }
-    assert.equal(thumbGets().length, 0);
+    assert.equal(
+      offLinkedIn().length,
+      0,
+      'no request leaves for a refused host',
+    );
+  });
+
+  it('follows a redirect to another public https host', async () => {
+    redirects[THUMB_URL] = 'https://cdn.example.org/og.png';
+    const out = await call('linkedin_post', card);
+    assert.match(out, /^PREVIEW/);
+    assert.deepEqual(
+      offLinkedIn().map((c) => c.url),
+      [THUMB_URL, 'https://cdn.example.org/og.png'],
+    );
+  });
+
+  it('checks every redirect before requesting it', async () => {
+    for (const target of [
+      'http://169.254.169.254/latest/meta-data/',
+      'https://10.0.0.5/admin',
+      'https://rebind.example.net/x.png',
+      '/../../og.png?x=1'.replace('/../..', 'http://media.example.org'),
+    ]) {
+      li.calls.length = 0;
+      redirects[THUMB_URL] = target;
+      const out = await call('linkedin_post', card);
+      assert.match(out, /^ERROR: The thumbnail redirect/, target);
+      assert.deepEqual(
+        offLinkedIn().map((c) => c.url),
+        [THUMB_URL],
+        `${target} is never requested`,
+      );
+    }
+  });
+
+  it('stops after too many redirects', async () => {
+    for (let i = 0; i < 7; i++)
+      redirects[`https://cdn.example.org/${i}.png`] =
+        `https://cdn.example.org/${i + 1}.png`;
+    redirects[THUMB_URL] = 'https://cdn.example.org/0.png';
+    const out = await call('linkedin_post', card);
+    assert.match(out, /^ERROR: The thumbnail URL redirected more than 5 times/);
+  });
+
+  it('cuts off a body over the cap, with no Content-Length', async () => {
+    thumbBody = Buffer.concat([
+      png(1200, 627),
+      Buffer.alloc(MAX_THUMBNAIL_DOWNLOAD_BYTES),
+    ]);
+    const out = await call('linkedin_post', card);
+    assert.match(out, /^ERROR: The thumbnail is over 10 MB/);
+    assert.doesNotMatch(out, /confirm_token/);
+  });
+
+  it('keeps a file name with a stray % as it is', async () => {
+    const out = await call('linkedin_post', {
+      ...card,
+      article_thumbnail: 'https://media.example.org/50%off.png',
+    });
+    assert.match(out, /Thumbnail:    50%off\.png \(PNG/);
   });
 
   it('refuses a thumbnail that is not JPG, PNG or GIF (WebP)', async () => {
@@ -346,6 +430,47 @@ describe('linkedin_post — article card, confirmation', () => {
     });
     assert.match(out, /^PUBLISHED/);
     assert.equal(uploads().length, 1);
+  });
+});
+
+describe('isNonPublicAddress', () => {
+  it('refuses local, private, link-local, multicast and embedded forms', () => {
+    for (const ip of [
+      '127.0.0.1',
+      '10.1.2.3',
+      '172.16.0.1',
+      '192.168.0.1',
+      '169.254.169.254',
+      '100.64.0.1',
+      '0.0.0.0',
+      '224.0.0.1',
+      '255.255.255.255',
+      '::',
+      '::1',
+      '::7f00:1',
+      '::ffff:7f00:1',
+      '::ffff:10.0.0.1',
+      'fc00::1',
+      'fd12::1',
+      'fe80::1',
+      'fe90::1',
+      'febf::1',
+      'fec0::1',
+      'ff02::1',
+      '64:ff9b::a00:1',
+      '2002:a00:1::1',
+    ])
+      assert.equal(isNonPublicAddress(ip), true, ip);
+  });
+
+  it('accepts public addresses', () => {
+    for (const ip of [
+      '203.0.113.10',
+      '8.8.8.8',
+      '2606:4700::1111',
+      '2002:808:808::1',
+    ])
+      assert.equal(isNonPublicAddress(ip), false, ip);
   });
 });
 

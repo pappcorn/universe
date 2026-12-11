@@ -24,8 +24,11 @@ All notable changes to `@pappcorn/linkedin-mcp`. This project follows
   thumbnail is read again at confirm, and a changed file is refused.
 - Thumbnails are checked by content (JPG, PNG or GIF; WebP is refused with a
   clear message), capped at 10 MB to download, and refused over LinkedIn's
-  pixel limit. A thumbnail URL must be `https` and may not name this machine or
-  a private address.
+  pixel limit, which is enforced on the decoded body as it streams in. A
+  thumbnail URL must be `https` and may not name or resolve to this machine, a
+  private or link-local network, or a multicast or reserved address. Redirects
+  are followed by hand, at most five, and each target is checked the same way
+  before it is requested.
 
 ### Changed
 

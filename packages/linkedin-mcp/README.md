@@ -213,11 +213,13 @@ carries one kind of content, so a card cannot go with `image_path` or
   carries no credential and no cookie, and its SHA-256 is part of what you
   approve. Confirming uploads those same bytes and never downloads again, so
   the image cannot change between your yes and the post. The URL must be
-  `https`, and may not name this machine or a private network address. A local
+  `https`, and may not name or resolve to this machine, a private or link-local
+  network, or a reserved address. Each redirect, at most five, is checked the
+  same way before it is requested. A local
   thumbnail is read again at confirm, and a changed file voids the approval.
 - **Format.** JPG, PNG or GIF, judged by the file's content. Many sites serve
   `og:image` as WebP, which LinkedIn does not take: use a JPG or PNG version.
-  Downloads are capped at 10 MB, and LinkedIn's limit is about 36 million
+  Downloads are cut off at 10 MB, whatever the server declares, and LinkedIn's limit is about 36 million
   pixels.
 - **Size.** LinkedIn's Help recommends 1.91:1, 1200 x 627 px, for a link
   preview. The preview notes any other proportion (LinkedIn shows it padded)

@@ -106,6 +106,7 @@ export function fakeLinkedIn(respond: Responder): {
       ok: status >= 200 && status < 300,
       status,
       url: r.url ?? call.url,
+      body: new Blob([bytes]).stream(),
       arrayBuffer: async () =>
         bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length),
       headers: { get: (k: string) => headers.get(k.toLowerCase()) ?? null },
