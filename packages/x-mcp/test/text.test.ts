@@ -72,6 +72,8 @@ describe('links', () => {
       'abre config.md y README.txt',
       'corre install.sh, setup.py y mira socket.io',
       'el hashtag #pappcorn.com',
+      'edita next.config.js e index.d.ts',
+      'corre Node.js/Bun y Deno.ts/x',
       'e.g. y etc.',
     ])
       assert.deepEqual(findLinks(t), [], t);
@@ -85,6 +87,8 @@ describe('links', () => {
       'pappcorn.studio',
       'empresa.online/precios',
       'sitio.hn/x',
+      'pappcorn.co',
+      'empresa.tv',
     ])
       assert.deepEqual(measure(`lee ${d} hoy`).links, [d], d);
   });

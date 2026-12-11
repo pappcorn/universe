@@ -39,11 +39,16 @@ export const PRICES_CHECKED = '2026-12-11';
 
 // Top-level domains a bare domain is recognized with. X links every IANA TLD;
 // this errs toward counting a link, because undercounting would surprise the
-// bill. Every two-letter TLD is a country code (every LATAM one included), so
-// any two letters count; a single label on one without a path is then left
-// out by isShortCcDomain, as X does. The generic ones are listed: the original
-// set plus the newer ones people actually use. A full https:// address is
-// always recognized, whatever its TLD.
+// bill. Country codes are the real IANA set (as in twitter-text's validCCTLD),
+// so .js or .ts never count while every LATAM code does; a single label on one
+// without a path is then left out by isShortCcDomain, as X does. The generic
+// ones are listed: the original set plus the newer ones people actually use. A
+// full https:// address is always recognized, whatever its TLD.
+const COUNTRY_TLDS =
+  'ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo bq br bs bt bw by bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg er es et eu fi fj fk fm fo fr ga gb gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sk sl sm sn so sr ss st su sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw'.split(
+    ' ',
+  );
+
 const GENERIC_TLDS = [
   'com',
   'net',
@@ -135,7 +140,7 @@ const GENERIC_TLDS = [
   'games',
   'video',
 ];
-const TLD = `(?:${GENERIC_TLDS.join('|')}|[a-z]{2})`;
+const TLD = `(?:${[...GENERIC_TLDS, ...COUNTRY_TLDS].join('|')})`;
 
 const PROTOCOL_URL = /\bhttps?:\/\/[^\s<>"]+/giu;
 const BARE_DOMAIN = new RegExp(
@@ -148,10 +153,18 @@ const TRAILING = /[.,;:!?¡¿)\]}'"»”’…]+$/u;
 /** One label and a country-code TLD, with no path: `socket.io`, `install.sh`.
  *  X does not link these (twitter-text's invalidShortDomain), so file names
  *  that end in a ccTLD stay plain text. With a path, `bit.ly/x`, they link. */
+// twitter-text's validSpecialCCTLD: X links these even as one label with no
+// path (pappcorn.co, empresa.tv).
+const SPECIAL_CC = new Set(['co', 'tv']);
+
 function isShortCcDomain(match: string): boolean {
   if (match.includes('/')) return false;
   const labels = match.split('.');
-  return labels.length === 2 && labels[1].length === 2;
+  return (
+    labels.length === 2 &&
+    labels[1].length === 2 &&
+    !SPECIAL_CC.has(labels[1].toLowerCase())
+  );
 }
 
 export interface LinkSpan {

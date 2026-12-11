@@ -37077,6 +37077,9 @@ var LIGHT_RANGES = [
 ];
 var PRICE_USD = { post: 0.015, postWithLink: 0.2 };
 var PRICES_CHECKED = "2026-12-11";
+var COUNTRY_TLDS = "ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo bq br bs bt bw by bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg er es et eu fi fj fk fm fo fr ga gb gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sk sl sm sn so sr ss st su sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw".split(
+  " "
+);
 var GENERIC_TLDS = [
   "com",
   "net",
@@ -37168,17 +37171,18 @@ var GENERIC_TLDS = [
   "games",
   "video"
 ];
-var TLD = `(?:${GENERIC_TLDS.join("|")}|[a-z]{2})`;
+var TLD = `(?:${[...GENERIC_TLDS, ...COUNTRY_TLDS].join("|")})`;
 var PROTOCOL_URL = /\bhttps?:\/\/[^\s<>"]+/giu;
 var BARE_DOMAIN = new RegExp(
   String.raw`(?<![\p{L}\p{N}@#$._/-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+${TLD}(?![\p{L}\p{N}-])(?:/[^\s<>"]*)?`,
   "giu"
 );
 var TRAILING = /[.,;:!?¡¿)\]}'"»”’…]+$/u;
+var SPECIAL_CC = /* @__PURE__ */ new Set(["co", "tv"]);
 function isShortCcDomain(match) {
   if (match.includes("/")) return false;
   const labels = match.split(".");
-  return labels.length === 2 && labels[1].length === 2;
+  return labels.length === 2 && labels[1].length === 2 && !SPECIAL_CC.has(labels[1].toLowerCase());
 }
 function findLinks(input2) {
   const text = input2.normalize("NFC");
