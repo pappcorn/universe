@@ -1,0 +1,166 @@
+// How X measures a post, and what it costs, computed locally and for free.
+//
+// X has no endpoint that validates a post without publishing it, and every
+// publish is billed. So the preview counts here, with the rules X documents
+// (docs.x.com/fundamentals/counting-characters, read 2026-12-11), and X stays
+// the final judge: a post it refuses is not billed.
+//
+// THE COUNT. X counts a "weighted length", at most 280:
+//   · the text is normalized to Unicode NFC first;
+//   · every link counts as 23, whatever its length (X wraps it in t.co);
+//   · an emoji counts as 2, even when it is several code points joined;
+//   · a code point in the ranges below counts as 1 (Latin, accents, most
+//     punctuation); any other code point counts as 2 (CJK, for example).
+// These are the values of X's open-source twitter-text configuration (v3).
+//
+// THE LINKS. X turns into a link anything that looks like one: a full
+// https:// address, and also a bare domain such as pappcorn.com. A post with
+// any link is billed at the higher rate, so the preview lists every link it
+// found. Detection here leans on the side of finding a link: overcounting
+// warns too early, undercounting would surprise the bill.
+
+export const MAX_WEIGHTED_LENGTH = 280;
+export const URL_WEIGHT = 23;
+
+/** Code point ranges that weigh 1. Everything else weighs 2. */
+const LIGHT_RANGES: Array<[number, number]> = [
+  [0, 4351],
+  [8192, 8205],
+  [8208, 8223],
+  [8242, 8247],
+];
+
+/** X's prices per created post, US dollars, from docs.x.com/x-api/getting-
+ *  started/pricing (read 2026-12-11; X's changelog moved the link price on
+ *  2026-04-20). X says current rates live in its developer console, so these
+ *  are shown as what the pricing page said, not as a quote. */
+export const PRICE_USD = { post: 0.015, postWithLink: 0.2 } as const;
+export const PRICES_CHECKED = '2026-12-11';
+
+// Top-level domains a bare domain is recognized with. Not every TLD: the ones
+// people write in Spanish- and English-language tech posts, plus the generic
+// ones. A full https:// address is always recognized, whatever its TLD.
+const TLDS = [
+  'com',
+  'net',
+  'org',
+  'io',
+  'ai',
+  'co',
+  'dev',
+  'app',
+  'me',
+  'tv',
+  'gg',
+  'so',
+  'sh',
+  'ly',
+  'xyz',
+  'tech',
+  'info',
+  'blog',
+  'news',
+  'edu',
+  'gov',
+  'es',
+  'mx',
+  'ar',
+  'cl',
+  'pe',
+  'uy',
+  'ec',
+  've',
+  'bo',
+  'py',
+  'br',
+  'us',
+  'uk',
+  'de',
+  'fr',
+  'it',
+  'nl',
+  'eu',
+  'ca',
+  'la',
+];
+
+const PROTOCOL_URL = /\bhttps?:\/\/[^\s<>"]+/giu;
+const BARE_DOMAIN = new RegExp(
+  String.raw`(?<![\p{L}\p{N}@._/-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:${TLDS.join(
+    '|',
+  )})(?![\p{L}\p{N}-])(?:/[^\s<>"]*)?`,
+  'giu',
+);
+/** Punctuation that ends a sentence rather than a link. */
+const TRAILING = /[.,;:!?¡¿)\]}'"»”’…]+$/u;
+
+export interface LinkSpan {
+  start: number;
+  end: number;
+  url: string;
+}
+
+/** Every link X will make of this text, in order, as UTF-16 offsets into the
+ *  NFC-normalized text. */
+export function findLinks(input: string): LinkSpan[] {
+  const text = input.normalize('NFC');
+  const spans: LinkSpan[] = [];
+  const add = (start: number, raw: string) => {
+    const url = raw.replace(TRAILING, '');
+    if (!url) return;
+    const end = start + url.length;
+    if (spans.some((s) => start < s.end && end > s.start)) return;
+    spans.push({ start, end, url });
+  };
+  for (const m of text.matchAll(PROTOCOL_URL)) add(m.index ?? 0, m[0]);
+  for (const m of text.matchAll(BARE_DOMAIN)) add(m.index ?? 0, m[0]);
+  return spans.sort((a, b) => a.start - b.start);
+}
+
+const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' });
+const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
+
+function codePointWeight(cp: number): number {
+  return LIGHT_RANGES.some(([a, b]) => cp >= a && cp <= b) ? 1 : 2;
+}
+
+function plainWeight(text: string): number {
+  let n = 0;
+  for (const { segment } of segmenter.segment(text)) {
+    if (EMOJI.test(segment)) {
+      n += 2;
+      continue;
+    }
+    for (const ch of segment) n += codePointWeight(ch.codePointAt(0) ?? 0);
+  }
+  return n;
+}
+
+export interface Measure {
+  /** X's weighted length. */
+  length: number;
+  links: string[];
+  /** What X's pricing page says this post costs. */
+  priceUsd: number;
+}
+
+export function measure(input: string): Measure {
+  const text = input.normalize('NFC');
+  const spans = findLinks(text);
+  let length = 0;
+  let at = 0;
+  for (const s of spans) {
+    length += plainWeight(text.slice(at, s.start)) + URL_WEIGHT;
+    at = s.end;
+  }
+  length += plainWeight(text.slice(at));
+  return {
+    length,
+    links: spans.map((s) => s.url),
+    priceUsd: spans.length ? PRICE_USD.postWithLink : PRICE_USD.post,
+  };
+}
+
+export function formatUsd(n: number): string {
+  return `US$${n.toFixed(3).replace(/0$/, '')}`;
+}

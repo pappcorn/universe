@@ -19,6 +19,7 @@ below exists to keep what is committed equal to what we think we shipped.
 | `gsheets-mcp`        | Connector (MCP server) | [`packages/gsheets-mcp`](../packages/gsheets-mcp)               | committed `server/mcp.cjs` | [`@pappcorn/gsheets-mcp`][npm-gsheets], built at tag     |
 | `whatsapp-mcp`       | Connector (MCP server) | [`packages/whatsapp-mcp`](../packages/whatsapp-mcp)             | committed `server/mcp.cjs` | [`@pappcorn/whatsapp-mcp`][npm-whatsapp], built at tag   |
 | `linkedin-mcp`       | Connector (MCP server) | [`packages/linkedin-mcp`](../packages/linkedin-mcp)             | committed `server/mcp.cjs` | [`@pappcorn/linkedin-mcp`][npm-linkedin], built at tag   |
+| `x-mcp`              | Connector (MCP server) | [`packages/x-mcp`](../packages/x-mcp)                           | committed `server/mcp.cjs` | [`@pappcorn/x-mcp`][npm-x], built at tag                 |
 | `reminders-mcp`      | Connector (MCP server) | [`packages/reminders-mcp`](../packages/reminders-mcp)           | committed `server/mcp.cjs` | [`@pappcorn/reminders-mcp`][npm-reminders], built at tag |
 | `youtube-mcp`        | Connector (MCP server) | [`packages/youtube-mcp`](../packages/youtube-mcp)               | committed `server/mcp.cjs` | [`@pappcorn/youtube-mcp`][npm-youtube], built at tag     |
 | `best-practices-git` | Skill pack             | [`packages/best-practices-git`](../packages/best-practices-git) | the skills, as committed   | not published                                            |
@@ -29,6 +30,7 @@ below exists to keep what is committed equal to what we think we shipped.
 [npm-gsheets]: https://www.npmjs.com/package/@pappcorn/gsheets-mcp
 [npm-whatsapp]: https://www.npmjs.com/package/@pappcorn/whatsapp-mcp
 [npm-linkedin]: https://www.npmjs.com/package/@pappcorn/linkedin-mcp
+[npm-x]: https://www.npmjs.com/package/@pappcorn/x-mcp
 [npm-reminders]: https://www.npmjs.com/package/@pappcorn/reminders-mcp
 [npm-youtube]: https://www.npmjs.com/package/@pappcorn/youtube-mcp
 
@@ -332,6 +334,42 @@ CODEOWNERS would request one anyway.
 - **Specific risk:** it publishes as a company, in public, and cannot take it
   back. Both publish tools must keep their preview-then-confirm flow, and the
   gate tests (`test/gate.test.ts`, `test/publish.test.ts`) must stay green.
+
+### x-mcp
+
+- **Source:** `packages/x-mcp/src`. Setup script: `scripts/setup.mjs` (bin
+  `pappcorn-x-setup`). Tests: `packages/x-mcp/test`, all against a mocked X;
+  the setup test runs the real script against a fake X on loopback. The CLI is
+  read-only on purpose, plus a free local `count`.
+- **Ships:** plugin runs the committed `server/mcp.cjs`; npm ships `dist/`,
+  `server/`, `scripts/`, README and CHANGELOG. npm bins: `x-mcp`,
+  `pappcorn-x-mcp` (server), `pappcorn-x` (CLI), `pappcorn-x-setup`.
+- **Version lockstep:** `package.json`, `.claude-plugin/plugin.json`, its
+  `marketplace.json` line, its `package-lock.json` entry, `CHANGELOG.md`, and
+  the version in `src/server.ts`.
+- **Release tag:** `x-mcp@<version>`.
+- **Setup guide:** [setup-x.md](setup-x.md), plus [install.md](install.md).
+  Update it when the setup script's flags, the callback URL, the scopes or the
+  `userConfig` prompts change, or when X moves a console screen.
+- **Prices and rules X changes on its own:** the prices in `src/text.ts`
+  (`PRICE_USD`, `PRICES_CHECKED`) come from docs.x.com's pricing page, which X
+  has changed twice in 2026; the length rules come from its counting-characters
+  page. Check both, and X's changelog, at least twice a year. OAuth 1.0a is
+  retired on 2027-03-31; this connector never used it.
+- **Verify end to end:**
+  1. From npm, in an empty directory:
+     `npx -y -p @pappcorn/x-mcp@<version> pappcorn-x-setup --help`.
+  2. From a clone: `npm run x -w @pappcorn/x-mcp -- whoami` names the account
+     (X bills about US$0.01).
+  3. As a plugin: update, new session, `/mcp` connected, ask for `x_whoami`,
+     then `x_post` without confirming: check the preview. Only confirm a post
+     you are willing to leave up and pay for; the connector cannot delete it.
+- **Specific risk:** it publishes in public, as the account, and every post is
+  billed. `x_post` must keep its preview-then-confirm flow, the account guard
+  must keep refusing a credential for another handle, and the gate and token
+  tests (`test/gate.test.ts`, `test/publish.test.ts`, `test/config.test.ts`)
+  must stay green. A lost refresh token chain means running the setup again,
+  not a broken connector.
 
 ### reminders-mcp
 
