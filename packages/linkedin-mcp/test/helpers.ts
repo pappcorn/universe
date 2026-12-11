@@ -50,6 +50,10 @@ type Responder = (call: Call) =>
   | {
       status?: number;
       json?: unknown;
+      /** A binary body (an image), instead of json. */
+      bytes?: Buffer;
+      /** The final URL after redirects. Default: the requested URL. */
+      url?: string;
       headers?: Record<string, string>;
     }
   | undefined;
@@ -97,9 +101,13 @@ export function fakeLinkedIn(respond: Responder): {
     const headers = new Map(
       Object.entries(r.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]),
     );
+    const bytes = r.bytes ?? Buffer.from(text);
     return {
       ok: status >= 200 && status < 300,
       status,
+      url: r.url ?? call.url,
+      arrayBuffer: async () =>
+        bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length),
       headers: { get: (k: string) => headers.get(k.toLowerCase()) ?? null },
       json: async () => JSON.parse(text),
       text: async () => text,

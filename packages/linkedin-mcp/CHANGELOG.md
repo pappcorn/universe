@@ -3,6 +3,35 @@
 All notable changes to `@pappcorn/linkedin-mcp`. This project follows
 [semantic versioning](https://semver.org/).
 
+## 0.3.0
+
+### Added
+
+- **Article posts: a link with its preview card.** `linkedin_post` takes
+  `article_url`, `article_title`, `article_description`, `article_thumbnail`
+  and `article_thumbnail_alt_text`, and publishes the post with
+  `content.article`. LinkedIn's Posts API does not build a card from a link in
+  the text, so the card's fields are given, and the thumbnail is uploaded
+  through the Images API after confirmation. A card is exclusive with an image
+  or a document.
+- **The preview shows the whole card**: URL, title, description, and the
+  thumbnail's name, format, pixel size, weight, source and SHA-256. It notes a
+  missing thumbnail, a proportion other than LinkedIn's recommended 1.91:1, and
+  an image 200 px wide or less.
+- **The confirm token covers every field of the card** and the thumbnail's
+  bytes. A thumbnail given as an `https` URL is downloaded once, at preview,
+  with no credential, and confirming uploads exactly those bytes. A local
+  thumbnail is read again at confirm, and a changed file is refused.
+- Thumbnails are checked by content (JPG, PNG or GIF; WebP is refused with a
+  clear message), capped at 10 MB to download, and refused over LinkedIn's
+  pixel limit. A thumbnail URL must be `https` and may not name this machine or
+  a private address.
+
+### Changed
+
+- A post too long for LinkedIn is refused in the preview when it has a card
+  thumbnail to upload, as it already was with an image or a document.
+
 ## 0.2.0
 
 ### Added

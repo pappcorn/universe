@@ -1,7 +1,7 @@
 # @pappcorn/linkedin-mcp
 
 An MCP server for **LinkedIn Pages**. Lets Claude publish posts (text, one
-image, or a PDF that shows as a carousel), read the comments on them, answer
+image, a PDF that shows as a carousel, or a link with its preview card), read the comments on them, answer
 those comments, and read basic analytics, all **as your organization's Page**,
 through LinkedIn's official **Community Management API**.
 
@@ -50,14 +50,14 @@ The full walkthrough, including what LinkedIn asks for, is
 
 ## Tools
 
-| Tool                     | What it does                                                                                       |
-| ------------------------ | -------------------------------------------------------------------------------------------------- |
-| `linkedin_whoami`        | The Page this connector acts as, where the credential came from, and when the tokens expire        |
-| `linkedin_list_posts`    | The Page's recent posts: URN, date, state, text, media, link                                       |
-| `linkedin_post`          | **Publish** a post as the Page: text, text + image, or text + document (PDF carousel). Two-phase   |
-| `linkedin_list_comments` | Comments on a post, or the replies under a comment                                                 |
-| `linkedin_comment`       | **Comment or reply** as the Page. Two-phase                                                        |
-| `linkedin_page_stats`    | Follower count and organic share statistics for the Page, optionally broken out for specific posts |
+| Tool                     | What it does                                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `linkedin_whoami`        | The Page this connector acts as, where the credential came from, and when the tokens expire            |
+| `linkedin_list_posts`    | The Page's recent posts: URN, date, state, text, media, link                                           |
+| `linkedin_post`          | **Publish** a post as the Page: text, + image, + document (PDF carousel), or + article card. Two-phase |
+| `linkedin_list_comments` | Comments on a post, or the replies under a comment                                                     |
+| `linkedin_comment`       | **Comment or reply** as the Page. Two-phase                                                            |
+| `linkedin_page_stats`    | Follower count and organic share statistics for the Page, optionally broken out for specific posts     |
 
 There is no delete and no edit. A post or comment that should come down is
 removed by a person, in LinkedIn.
@@ -74,7 +74,8 @@ Posting and commenting reach the public, so neither happens on the first call.
 
 The token is random, single-use, expires after 15 minutes, lives only in the
 server's memory, and is bound to the exact content, including the SHA-256 of an
-attached file. Change a word, swap the image, point the reply at another
+attached file and every field of an article card. Change a word, swap the
+image, edit the card's title, point the reply at another
 comment, or replay the token, and the call is refused with nothing published.
 There is no bypass flag.
 
@@ -103,8 +104,8 @@ Posts are capped at 3,000 characters, LinkedIn's limit, counted on the text as
 readers see it (a mention counts as the name it shows). LinkedIn validates the
 text it receives, escapes and mention markup included, so when that is longer
 than 3,000 the preview warns that LinkedIn may refuse the post; if it does,
-nothing is published. A post with an image or document attached is the
-exception: there the preview refuses it, because LinkedIn could refuse the post
+nothing is published. A post with an image, a document or a card thumbnail
+attached is the exception: there the preview refuses it, because LinkedIn could refuse the post
 after the file was uploaded. Comments are capped at 1,250 characters, the limit of
 LinkedIn's own interface, counted the same way: with each mention as
 LinkedIn's name for it, which can be longer than what you typed.
@@ -185,6 +186,56 @@ The file is uploaded only after you confirm, and the post is created only once
 LinkedIn reports the file processed, so a post never goes out with a broken
 attachment.
 
+## Article cards
+
+A link in the text of a post made through the API stays a bare link: LinkedIn's
+Posts API does not read the page to build a preview card. To share a link with
+its card, give the card's fields:
+
+| Parameter                    | Type   | What it is                                                                                |
+| ---------------------------- | ------ | ----------------------------------------------------------------------------------------- |
+| `article_url`                | string | The link the card opens, `http` or `https`. Required for a card.                          |
+| `article_title`              | string | The card's title, usually the page's `og:title`. Required, fewer than 400 characters.     |
+| `article_description`        | string | Optional, usually `og:description`. Fewer than 4,086 characters.                          |
+| `article_thumbnail`          | string | Optional: an absolute path to a local `.jpg`, `.png` or `.gif`, or an `https` URL to one. |
+| `article_thumbnail_alt_text` | string | Optional alt text for the thumbnail. Needs `article_thumbnail`.                           |
+
+`text` is still required: it is what the Page says above the card. A post
+carries one kind of content, so a card cannot go with `image_path` or
+`document_path`.
+
+- **What you send is what readers see.** LinkedIn uses these fields as given;
+  it does not scrape the page or replace them.
+- **The thumbnail is uploaded like an image**, through LinkedIn's Images API,
+  only after you confirm. Without one, the card shows the title and the link
+  with no image.
+- **A thumbnail URL is downloaded once, at preview**, with a plain request that
+  carries no credential and no cookie, and its SHA-256 is part of what you
+  approve. Confirming uploads those same bytes and never downloads again, so
+  the image cannot change between your yes and the post. The URL must be
+  `https`, and may not name this machine or a private network address. A local
+  thumbnail is read again at confirm, and a changed file voids the approval.
+- **Format.** JPG, PNG or GIF, judged by the file's content. Many sites serve
+  `og:image` as WebP, which LinkedIn does not take: use a JPG or PNG version.
+  Downloads are capped at 10 MB, and LinkedIn's limit is about 36 million
+  pixels.
+- **Size.** LinkedIn's Help recommends 1.91:1, 1200 x 627 px, for a link
+  preview. The preview notes any other proportion (LinkedIn shows it padded)
+  and any image 200 px wide or less (LinkedIn shows it as a small square at the
+  left of the card).
+
+The preview shows the whole card:
+
+```
+Card:      article link preview
+  URL:          https://www.example.org/blog/a-post
+  Title:        How we ship small, auditable connectors
+  Description:  A short read on keeping the tool surface small.
+  Thumbnail:    og-card.png (PNG, 1200 x 627 px, 84 KB) from https://media.example.org/og-card.png
+  Thumb sha256: 3f2a…
+  Thumb alt:    The article cover
+```
+
 ## Comments and personal data
 
 `linkedin_list_comments` shows each author as the URN LinkedIn returns: a member
@@ -235,8 +286,10 @@ setup again. It takes a minute.
   a plugin, in your OS keychain. No credential field is ever printed, logged or
   returned by a tool.
 - The connector talks to `api.linkedin.com`, `www.linkedin.com` (tokens) and
-  LinkedIn's upload URLs, and nothing else. An upload URL that is not https on
-  `linkedin.com` is refused before the token is sent.
+  LinkedIn's upload URLs. An upload URL that is not https on `linkedin.com` is
+  refused before the token is sent. The one exception is an article card's
+  thumbnail given as an `https` URL: the connector downloads that image, at
+  preview, with no credential, no cookie and nothing about you or the Page.
 - The setup script refuses a Client Secret on the command line, where it would
   land in your shell history, and refuses to record a Page you do not
   administer.

@@ -40,6 +40,17 @@ import {
   type CommentSummary,
   type ShareStats,
 } from './core';
+import {
+  checkArticle,
+  fetchThumbnail,
+  isRemote,
+  MAX_ARTICLE_TEXT_CHARS,
+  MAX_ARTICLE_TITLE_CHARS,
+  readThumbnail,
+  thumbnailAdvice,
+  type ArticleInput,
+  type Thumbnail,
+} from './article';
 import { ConfirmationGate, fingerprint, refusal } from './gate';
 import {
   composeText,
@@ -98,6 +109,29 @@ const loggedMentions = (m: ResolvedMention[]) =>
 /** What a preview resolved, stored with its confirm token (gate.ts). */
 interface Plan {
   pieces: Piece[];
+  /** A thumbnail downloaded from a URL at preview: confirming uploads these
+   *  exact bytes and never downloads again. A local thumbnail is not stored;
+   *  it is read again at confirm, and a changed file voids the approval. */
+  thumbnail?: Thumbnail;
+}
+
+const kb = (bytes: number) => `${(bytes / 1024).toFixed(0)} KB`;
+
+/** The card, as the preview shows it. */
+function describeArticle(a: ArticleInput, thumb?: Thumbnail): string[] {
+  const size =
+    thumb?.width && thumb.height ? `${thumb.width} x ${thumb.height} px, ` : '';
+  return [
+    'Card:      article link preview',
+    `  URL:          ${a.url}`,
+    `  Title:        ${a.title}`,
+    `  Description:  ${a.description ?? '(none)'}`,
+    thumb
+      ? `  Thumbnail:    ${thumb.name} (${thumb.type}, ${size}${kb(thumb.bytes)}) from ${thumb.from}`
+      : '  Thumbnail:    (none)',
+    ...(thumb ? [`  Thumb sha256: ${thumb.sha256}`] : []),
+    ...(a.thumbnailAltText ? [`  Thumb alt:    ${a.thumbnailAltText}`] : []),
+  ];
 }
 
 /** The fingerprint a confirm token binds to: the content the human sent, and
@@ -277,7 +311,9 @@ export function registerTools(
     {
       description:
         'Publish a post on the organization Page: text only, text + one image, or text + one ' +
-        'document (a PDF shows as a swipeable carousel). ' +
+        'document (a PDF shows as a swipeable carousel), or text + an article card (the link ' +
+        'preview with title, description and thumbnail; LinkedIn does not build it from a ' +
+        'link in the text when posting through the API, so give its fields with article_*). ' +
         OUTWARD +
         ' Text is sent as plain text: #hashtags work. ' +
         MENTIONS,
@@ -311,6 +347,40 @@ export function registerTools(
           .string()
           .optional()
           .describe('Title shown on the document. Default: the file name.'),
+        article_url: z
+          .string()
+          .optional()
+          .describe(
+            'The link the card opens (http or https). Makes this an article post, with a link ' +
+              'preview card. Needs article_title. Not with image_path or document_path.',
+          ),
+        article_title: z
+          .string()
+          .optional()
+          .describe(
+            `The card's title, usually the page's og:title (max ${MAX_ARTICLE_TITLE_CHARS} ` +
+              'characters). Required with article_url.',
+          ),
+        article_description: z
+          .string()
+          .optional()
+          .describe(
+            `The card's description, usually the page's og:description (max ` +
+              `${MAX_ARTICLE_TEXT_CHARS} characters). Optional.`,
+          ),
+        article_thumbnail: z
+          .string()
+          .optional()
+          .describe(
+            "The card's image, usually the page's og:image: an absolute path to a local " +
+              '.jpg/.png/.gif, or an https URL to one (downloaded at preview, without any ' +
+              'credential). LinkedIn recommends 1.91:1, 1200 x 627 px. Optional, but without ' +
+              'it the card has no image.',
+          ),
+        article_thumbnail_alt_text: z
+          .string()
+          .optional()
+          .describe('Alt text for the thumbnail, for screen readers.'),
         confirm_token: z
           .string()
           .optional()
@@ -332,6 +402,36 @@ export function registerTools(
         if (args.document_title && !args.document_path) {
           throw new Error('document_title needs document_path.');
         }
+        const wantsArticle = [
+          args.article_url,
+          args.article_title,
+          args.article_description,
+          args.article_thumbnail,
+          args.article_thumbnail_alt_text,
+        ].some((v) => v !== undefined);
+        if (wantsArticle && (args.image_path || args.document_path)) {
+          throw new Error(
+            'A post carries one kind of content: an image, a document, OR an article card.',
+          );
+        }
+        if (
+          wantsArticle &&
+          (!args.article_url || args.article_title === undefined)
+        ) {
+          throw new Error(
+            'An article card needs both article_url and article_title.',
+          );
+        }
+        const article: ArticleInput | undefined = wantsArticle
+          ? {
+              url: args.article_url as string,
+              title: args.article_title as string,
+              description: args.article_description,
+              thumbnail: args.article_thumbnail,
+              thumbnailAltText: args.article_thumbnail_alt_text,
+            }
+          : undefined;
+        if (article) checkArticle(article);
         // No I/O yet: a post that cannot fit, whatever its mentions resolve
         // to, stops here.
         const segments = parseMentions(text);
@@ -348,7 +448,16 @@ export function registerTools(
             ? (args.document_title ?? media.name)
             : undefined;
 
-        const content = {
+        // A local thumbnail is read now, on both calls, like an attached
+        // image. One given as a URL is downloaded only for the preview.
+        const localThumb =
+          article?.thumbnail && !isRemote(article.thumbnail)
+            ? readThumbnail(article.thumbnail)
+            : undefined;
+
+        /** The content a token is bound to. The thumbnail's digest comes from
+         *  the file now, or from the bytes downloaded for the preview. */
+        const contentWith = (thumbSha?: string) => ({
           organization,
           text,
           media: media
@@ -359,20 +468,37 @@ export function registerTools(
                 title,
               }
             : null,
-        };
+          ...(article
+            ? {
+                article: {
+                  url: article.url,
+                  title: article.title,
+                  description: article.description ?? null,
+                  thumbnail: article.thumbnail ?? null,
+                  thumbnail_sha256: thumbSha ?? null,
+                  thumbnail_alt: article.thumbnailAltText ?? null,
+                },
+              }
+            : {}),
+        });
 
         if (args.confirm_token) {
           // The token first: a bad one is refused with no network call.
           const claim = gate.claim<Plan>('post', args.confirm_token, (p) =>
-            contentFingerprint(content, mentionsOf(p.pieces)),
+            contentFingerprint(
+              contentWith(localThumb?.sha256 ?? p.thumbnail?.sha256),
+              mentionsOf(p.pieces),
+            ),
           );
           if (claim.verdict !== 'ok') return ok(refusal(claim.verdict));
           // Every length check ran at preview, on these same pieces. Nothing
           // below refuses on length, so the connector never uploads media for
           // a post it then declines; only LinkedIn itself can still refuse.
-          const { pieces } = claim.payload as Plan;
+          const { pieces, thumbnail: fetched } = claim.payload as Plan;
+          const thumb = localThumb ?? fetched;
 
           const mediaUrn = media ? await uploadMedia(media) : undefined;
+          const thumbUrn = thumb ? await uploadMedia(thumb) : undefined;
           const urn = await createPost({
             pieces,
             media:
@@ -384,6 +510,15 @@ export function registerTools(
                     title,
                   }
                 : undefined,
+            article: article
+              ? {
+                  source: article.url,
+                  title: article.title,
+                  description: article.description,
+                  thumbnail: thumbUrn,
+                  thumbnailAltText: article.thumbnailAltText,
+                }
+              : undefined,
           });
           const log = logAction({
             action: 'post',
@@ -392,6 +527,15 @@ export function registerTools(
             text,
             media: media
               ? { kind: media.kind, name: media.name, sha256: media.sha256 }
+              : undefined,
+            article: article
+              ? {
+                  url: article.url,
+                  title: article.title,
+                  thumbnail: thumb
+                    ? { from: thumb.from, sha256: thumb.sha256 }
+                    : undefined,
+                }
               : undefined,
             mentions: loggedMentions(mentionsOf(pieces)),
           });
@@ -421,19 +565,32 @@ export function registerTools(
         //   · without media, warn and let the human decide: if LinkedIn
         //     refuses, nothing is published and nothing is left behind.
         const sent = commentaryOf(pieces).length;
-        if (media && sent > MAX_POST_CHARS) {
+        const attached = media
+          ? media.kind === 'image'
+            ? 'an image'
+            : 'a document'
+          : article?.thumbnail
+            ? 'a card thumbnail'
+            : undefined;
+        if (attached && sent > MAX_POST_CHARS) {
           throw new Error(
             `As LinkedIn receives it (escapes and mention markup included) the post is ${sent} ` +
-              `characters, over its ${MAX_POST_CHARS}, and it has a ${media.kind} attached. ` +
+              `characters, over its ${MAX_POST_CHARS}, and it has ${attached} attached. ` +
               'LinkedIn could refuse it after the upload, so it is not previewed. Shorten the ' +
               'text, or post it without the attachment. Nothing was published.',
           );
         }
+        // The last step that can fail: download a thumbnail given as a URL.
+        const fetched =
+          article?.thumbnail && !localThumb
+            ? await fetchThumbnail(article.thumbnail)
+            : undefined;
+        const thumb = localThumb ?? fetched;
         const mentions = mentionsOf(pieces);
         const token = gate.issue(
           'post',
-          contentFingerprint(content, mentions),
-          { pieces } satisfies Plan,
+          contentFingerprint(contentWith(thumb?.sha256), mentions),
+          { pieces, thumbnail: fetched } satisfies Plan,
         );
         return ok(
           [
@@ -452,6 +609,14 @@ export function registerTools(
                     : []),
                 ]
               : []),
+            ...(article ? describeArticle(article, thumb) : []),
+            ...(article && !thumb
+              ? [
+                  'NOTE:      no thumbnail: the card shows the title and the link without an ' +
+                    'image. LinkedIn does not fetch one from the page.',
+                ]
+              : []),
+            ...(thumb ? thumbnailAdvice(thumb) : []),
             `Length:    ${length} characters`,
             ...(sent > MAX_POST_CHARS
               ? [

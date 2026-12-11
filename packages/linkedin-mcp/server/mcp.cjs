@@ -3341,8 +3341,8 @@ var require_utils = __commonJS({
     var HOST_DELIMS = { "@": "%40", "/": "%2F", "?": "%3F", "#": "%23", ":": "%3A" };
     var HOST_DELIM_RE = /[@/?#:]/g;
     var HOST_DELIM_NO_COLON_RE = /[@/?#]/g;
-    function reescapeHostDelimiters(host, isIP) {
-      const re = isIP ? HOST_DELIM_NO_COLON_RE : HOST_DELIM_RE;
+    function reescapeHostDelimiters(host, isIP2) {
+      const re = isIP2 ? HOST_DELIM_NO_COLON_RE : HOST_DELIM_RE;
       re.lastIndex = 0;
       return host.replace(re, (ch) => HOST_DELIMS[ch]);
     }
@@ -4031,8 +4031,8 @@ var require_fast_uri = __commonJS({
       const host = matches[4];
       return hasMalformedPercentEncoding(matches[3]) || host !== void 0 && !isIPLiteral(host) && hasMalformedPercentEncoding(host) || hasMalformedPercentEncoding(matches[6]) || hasMalformedPercentEncoding(matches[7]) || hasMalformedPercentEncoding(matches[8]);
     }
-    function canonicalizeHost(parsed, options, schemeHandler, isIP) {
-      if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host)) {
+    function canonicalizeHost(parsed, options, schemeHandler, isIP2) {
+      if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP2 === false && nonSimpleDomain(parsed.host)) {
         try {
           parsed.host = new URL("http://" + parsed.host).hostname;
         } catch (e) {
@@ -4059,7 +4059,7 @@ var require_fast_uri = __commonJS({
       let malformedHost = false;
       let malformedIPLiteral = false;
       let malformedScheme = false;
-      let isIP = false;
+      let isIP2 = false;
       if (options.reference === "suffix") {
         if (options.scheme) {
           uri = options.scheme + ":" + uri;
@@ -4122,15 +4122,15 @@ var require_fast_uri = __commonJS({
             const bracketedIPLiteral = isIPLiteral(parsed.host);
             const hasIPLiteralBracket = parsed.host.indexOf("[") !== -1 || parsed.host.indexOf("]") !== -1;
             const ipv6result = normalizeIPv6(parsed.host);
-            isIP = ipv6result.isIPV6 || ipv6result.isIPVFuture === true;
+            isIP2 = ipv6result.isIPV6 || ipv6result.isIPVFuture === true;
             malformedIPLiteral = hasIPLiteralBracket && (!bracketedIPLiteral || ipv6result.error === true);
-            parsed.host = isIP ? ipv6result.host : ipv6result.host.toLowerCase();
+            parsed.host = isIP2 ? ipv6result.host : ipv6result.host.toLowerCase();
             if (malformedIPLiteral) {
               parsed.error = parsed.error || "URI host is malformed.";
               malformedAuthorityOrPort = true;
             }
           } else {
-            isIP = true;
+            isIP2 = true;
           }
         }
         if (parsed.scheme === void 0 && parsed.userinfo === void 0 && parsed.host === void 0 && parsed.port === void 0 && parsed.query === void 0 && !parsed.path) {
@@ -4147,14 +4147,14 @@ var require_fast_uri = __commonJS({
         }
         const schemeHandler = getSchemeHandler(options.scheme || parsed.scheme);
         if (!malformedIPLiteral) {
-          malformedHost = canonicalizeHost(parsed, options, schemeHandler, isIP);
+          malformedHost = canonicalizeHost(parsed, options, schemeHandler, isIP2);
         }
         if (uri.indexOf("%") !== -1 && parsed.host !== void 0 && !malformedIPLiteral) {
-          let host = isIP ? parsed.host : normalizePercentEncoding(parsed.host, true);
-          if (!isIP) {
+          let host = isIP2 ? parsed.host : normalizePercentEncoding(parsed.host, true);
+          if (!isIP2) {
             host = normalizePercentEncoding(host.toLowerCase());
           }
-          parsed.host = reescapeHostDelimiters(host, isIP);
+          parsed.host = reescapeHostDelimiters(host, isIP2);
         }
         if (!schemeHandler || schemeHandler && !schemeHandler.skipNormalize) {
           if (parsed.path) {
@@ -37416,6 +37416,17 @@ function buildPostBody(organization, post) {
     if (post.media.kind === "document" && post.media.title)
       media.title = post.media.title;
     body.content = { media };
+  } else if (post.article) {
+    const a = post.article;
+    const article = {
+      source: a.source,
+      title: a.title
+    };
+    if (a.description) article.description = a.description;
+    if (a.thumbnail) article.thumbnail = a.thumbnail;
+    if (a.thumbnail && a.thumbnailAltText)
+      article.thumbnailAltText = a.thumbnailAltText;
+    body.content = { article };
   }
   return body;
 }
@@ -37567,11 +37578,239 @@ function logAction(entry) {
   }
 }
 
-// src/gate.ts
+// src/article.ts
 var import_node_crypto3 = require("node:crypto");
+var import_node_net = require("node:net");
+var import_node_path2 = require("node:path");
+var MAX_ARTICLE_TITLE_CHARS = 399;
+var MAX_ARTICLE_TEXT_CHARS = 4085;
+var MAX_THUMBNAIL_DOWNLOAD_BYTES = 10 * 1024 * 1024;
+var THUMBNAIL_FETCH_TIMEOUT_MS = 2e4;
+var RECOMMENDED_RATIO = 1.91;
+var MIN_LARGE_WIDTH = 201;
+function checkArticle(a) {
+  let u;
+  try {
+    u = new URL(a.url);
+  } catch {
+    throw new Error(`article_url "${a.url}" is not an absolute URL.`);
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") {
+    throw new Error("article_url must be an http or https URL.");
+  }
+  if (!a.title.trim()) throw new Error("article_title cannot be blank.");
+  const t = charCount(a.title);
+  if (t > MAX_ARTICLE_TITLE_CHARS) {
+    throw new Error(
+      `article_title is ${t} characters; LinkedIn allows fewer than 400.`
+    );
+  }
+  for (const [name, v] of [
+    ["article_description", a.description],
+    ["article_thumbnail_alt_text", a.thumbnailAltText]
+  ]) {
+    if (v !== void 0 && charCount(v) > MAX_ARTICLE_TEXT_CHARS) {
+      throw new Error(
+        `${name} is ${charCount(v)} characters; LinkedIn allows fewer than 4,086.`
+      );
+    }
+  }
+  if (a.thumbnailAltText && !a.thumbnail) {
+    throw new Error("article_thumbnail_alt_text needs article_thumbnail.");
+  }
+}
+function isRemote(thumbnail) {
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(thumbnail);
+}
+function sniffImageType(data) {
+  if (data.length >= 8 && data.subarray(0, 8).equals(PNG_SIGNATURE))
+    return "PNG";
+  if (data.length >= 3 && data[0] === 255 && data[1] === 216 && data[2] === 255)
+    return "JPG";
+  if (data.length >= 6 && /^GIF8[79]a$/.test(data.subarray(0, 6).toString("latin1")))
+    return "GIF";
+  return void 0;
+}
+var PNG_SIGNATURE = Buffer.from([
+  137,
+  80,
+  78,
+  71,
+  13,
+  10,
+  26,
+  10
+]);
+function imageSize(data) {
+  const type = sniffImageType(data);
+  if (type === "PNG" && data.length >= 24) {
+    return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
+  }
+  if (type === "GIF" && data.length >= 10) {
+    return { width: data.readUInt16LE(6), height: data.readUInt16LE(8) };
+  }
+  if (type === "JPG") {
+    let i = 2;
+    while (i + 9 < data.length) {
+      if (data[i] !== 255) {
+        i++;
+        continue;
+      }
+      const marker = data[i + 1];
+      if (marker === 255 || marker === 1 || marker >= 208 && marker <= 217) {
+        i += 2;
+        continue;
+      }
+      const len = data.readUInt16BE(i + 2);
+      if (marker >= 192 && marker <= 207 && marker !== 196 && marker !== 200 && marker !== 204) {
+        return {
+          height: data.readUInt16BE(i + 5),
+          width: data.readUInt16BE(i + 7)
+        };
+      }
+      if (len < 2) return void 0;
+      i += 2 + len;
+    }
+  }
+  return void 0;
+}
+var MAX_IMAGE_PIXELS = 36152320;
+function withSize(t) {
+  const size = imageSize(t.data);
+  if (size && size.width * size.height >= MAX_IMAGE_PIXELS) {
+    throw new Error(
+      `The thumbnail is ${size.width} x ${size.height} px; LinkedIn's Images API takes fewer than ${MAX_IMAGE_PIXELS.toLocaleString("en-US")} pixels.`
+    );
+  }
+  return size ? { ...t, ...size } : t;
+}
+function readThumbnail(path) {
+  const m = inspectMedia("image", path);
+  const sniffed = sniffImageType(m.data);
+  if (!sniffed) {
+    throw new Error(
+      `${m.name} does not look like a JPG, PNG or GIF, the formats LinkedIn accepts.`
+    );
+  }
+  return withSize({ ...m, type: sniffed, from: path });
+}
+function refusedHost(host) {
+  const h = host.replace(/^\[|\]$/g, "").toLowerCase();
+  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local"))
+    return true;
+  const v = (0, import_node_net.isIP)(h);
+  if (v === 4) {
+    const [a, b] = h.split(".").map(Number);
+    return a === 0 || a === 10 || a === 127 || a === 100 && b >= 64 && b <= 127 || a === 169 && b === 254 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168;
+  }
+  if (v === 6) {
+    return h === "::" || h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80") || h.startsWith("::ffff:");
+  }
+  return false;
+}
+function assertFetchable(raw, what) {
+  let u;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new Error(`${what} "${raw}" is not a valid URL.`);
+  }
+  if (u.protocol !== "https:") {
+    throw new Error(
+      `${what} must be https (got ${u.protocol}//${u.hostname}).`
+    );
+  }
+  if (u.username || u.password) {
+    throw new Error(`${what} must not carry a user name or password.`);
+  }
+  if (refusedHost(u.hostname)) {
+    throw new Error(
+      `${what} points at ${u.hostname}, a local or private address. Use a public https URL or a local file path.`
+    );
+  }
+  return u;
+}
+async function fetchThumbnail(url2) {
+  const u = assertFetchable(url2, "article_thumbnail");
+  let res;
+  try {
+    res = await fetch(u.toString(), {
+      method: "GET",
+      headers: { Accept: "image/png, image/jpeg, image/gif" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(THUMBNAIL_FETCH_TIMEOUT_MS)
+    });
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `Could not download the thumbnail from ${u.hostname}: ${why}`
+    );
+  }
+  if (res.url) assertFetchable(res.url, "The thumbnail redirect");
+  if (!res.ok) {
+    throw new Error(
+      `Could not download the thumbnail: ${u.hostname} answered HTTP ${res.status}.`
+    );
+  }
+  const declared = Number(res.headers.get("content-length") ?? "");
+  if (declared > MAX_THUMBNAIL_DOWNLOAD_BYTES) {
+    throw new Error(
+      `The thumbnail is ${(declared / 1048576).toFixed(1)} MB; the limit for a thumbnail is ${MAX_THUMBNAIL_DOWNLOAD_BYTES / 1048576} MB.`
+    );
+  }
+  const data = Buffer.from(await res.arrayBuffer());
+  if (data.length > MAX_THUMBNAIL_DOWNLOAD_BYTES) {
+    throw new Error(
+      `The thumbnail is over ${MAX_THUMBNAIL_DOWNLOAD_BYTES / 1048576} MB.`
+    );
+  }
+  if (!data.length)
+    throw new Error("The thumbnail URL returned an empty file.");
+  const type = sniffImageType(data);
+  if (!type) {
+    const ct = res.headers.get("content-type") ?? "unknown type";
+    throw new Error(
+      `The thumbnail at ${u.hostname} is not a JPG, PNG or GIF (${ct}). LinkedIn accepts only those three; WebP and SVG are refused. Point to a JPG or PNG version, or download it and pass a local file.`
+    );
+  }
+  const name = decodeURIComponent((0, import_node_path2.basename)(u.pathname)) || "thumbnail";
+  return withSize({
+    kind: "image",
+    path: url2,
+    name,
+    type,
+    bytes: data.length,
+    sha256: (0, import_node_crypto3.createHash)("sha256").update(data).digest("hex"),
+    data,
+    from: url2
+  });
+}
+function thumbnailAdvice(t) {
+  if (!t.width || !t.height) {
+    return [
+      "NOTE:      the thumbnail size could not be read. LinkedIn recommends 1.91:1 (1200 x 627 px) for a link preview."
+    ];
+  }
+  const out = [];
+  if (t.width < MIN_LARGE_WIDTH) {
+    out.push(
+      `NOTE:      the thumbnail is ${t.width} px wide. LinkedIn shows an image 200 px wide or less as a small square at the left of the card, not as a large preview.`
+    );
+  }
+  const ratio = t.width / t.height;
+  if (Math.abs(ratio - RECOMMENDED_RATIO) / RECOMMENDED_RATIO > 0.05) {
+    out.push(
+      `NOTE:      the thumbnail is ${ratio.toFixed(2)}:1. LinkedIn recommends 1.91:1 (1200 x 627 px) for a link preview; other proportions are shown with padding.`
+    );
+  }
+  return out;
+}
+
+// src/gate.ts
+var import_node_crypto4 = require("node:crypto");
 var TOKEN_TTL_MS = 15 * 60 * 1e3;
 function fingerprint(value) {
-  return (0, import_node_crypto3.createHash)("sha256").update(JSON.stringify(value)).digest("hex");
+  return (0, import_node_crypto4.createHash)("sha256").update(JSON.stringify(value)).digest("hex");
 }
 var ConfirmationGate = class {
   constructor(now = Date.now) {
@@ -37582,7 +37821,7 @@ var ConfirmationGate = class {
   /** `payload` is what the preview resolved and the publish must reuse. */
   issue(action, fp, payload) {
     this.sweep();
-    const token = (0, import_node_crypto3.randomBytes)(12).toString("hex");
+    const token = (0, import_node_crypto4.randomBytes)(12).toString("hex");
     this.pending.set(token, {
       action,
       fingerprint: fp,
@@ -37619,7 +37858,7 @@ function refusal(result) {
   const why = {
     unknown: "that confirm_token was never issued by this server, or was already used (tokens are single-use and do not survive a restart).",
     expired: `that confirm_token expired (they last ${TOKEN_TTL_MS / 6e4} minutes).`,
-    mismatch: "the content is not what was previewed: the text, the target or the attached file changed after the preview. The token is now spent."
+    mismatch: "the content is not what was previewed: the text, the target, the attached file or the article card changed after the preview. The token is now spent."
   }[result];
   return `REFUSED \u2014 nothing was published: ${why}
 Call the tool again WITHOUT confirm_token to get a fresh preview, show it to the person you work for, and confirm only after their explicit yes.`;
@@ -37639,6 +37878,19 @@ var CONFIRM_INSTRUCTIONS = "This is a PREVIEW. Nothing has been published. Show 
 var OUTWARD = "OUTWARD-FACING: it publishes AS THE ORGANIZATION PAGE, visible to the public and to every follower, and this connector cannot delete or edit it afterwards. Two-phase: called without confirm_token it publishes nothing and returns a preview plus a single-use confirm_token; show the preview to the human and call again with the same arguments and the token ONLY after their explicit yes. Never confirm on your own.";
 var MENTIONS = "To tag an organization or a person, write @[Name](target) in the text. The target is the address of a LinkedIn company, school or showcase page (as pasted from a browser, e.g. https://www.linkedin.com/company/<vanity>/), urn:li:organization:<id> (only for organizations the authorizing member administers) or urn:li:person:<id> (a person cannot be looked up by name or profile URL; linkedin_list_comments shows commenters' URNs). The connector looks organizations up and publishes LinkedIn's exact name for them, whatever was typed; the preview lists every mention. A mention that does not resolve fails the whole call, as does any other @[Name](...) except a link to another website, which stays plain text. A bare @handle stays plain text.";
 var loggedMentions = (m) => m.length ? m.map(({ urn, name }) => ({ urn, name })) : void 0;
+var kb = (bytes) => `${(bytes / 1024).toFixed(0)} KB`;
+function describeArticle(a, thumb) {
+  const size = thumb?.width && thumb.height ? `${thumb.width} x ${thumb.height} px, ` : "";
+  return [
+    "Card:      article link preview",
+    `  URL:          ${a.url}`,
+    `  Title:        ${a.title}`,
+    `  Description:  ${a.description ?? "(none)"}`,
+    thumb ? `  Thumbnail:    ${thumb.name} (${thumb.type}, ${size}${kb(thumb.bytes)}) from ${thumb.from}` : "  Thumbnail:    (none)",
+    ...thumb ? [`  Thumb sha256: ${thumb.sha256}`] : [],
+    ...a.thumbnailAltText ? [`  Thumb alt:    ${a.thumbnailAltText}`] : []
+  ];
+}
 function contentFingerprint(content, mentions) {
   return fingerprint({
     ...content,
@@ -37744,7 +37996,7 @@ function registerTools(server, gate = new ConfirmationGate()) {
   server.registerTool(
     "linkedin_post",
     {
-      description: "Publish a post on the organization Page: text only, text + one image, or text + one document (a PDF shows as a swipeable carousel). " + OUTWARD + " Text is sent as plain text: #hashtags work. " + MENTIONS,
+      description: "Publish a post on the organization Page: text only, text + one image, or text + one document (a PDF shows as a swipeable carousel), or text + an article card (the link preview with title, description and thumbnail; LinkedIn does not build it from a link in the text when posting through the API, so give its fields with article_*). " + OUTWARD + " Text is sent as plain text: #hashtags work. " + MENTIONS,
       inputSchema: {
         text: external_exports.string().min(1).describe(
           `The post text, exactly as it should appear (max ${MAX_POST_CHARS} characters), with any mention written @[Name](target).`
@@ -37757,6 +38009,19 @@ function registerTools(server, gate = new ConfirmationGate()) {
           "Absolute path to one local document (.pdf, .pptx, .ppt, .docx, .doc; max 100 MB, 300 pages). A PDF is how a carousel is posted. Not with image_path."
         ),
         document_title: external_exports.string().optional().describe("Title shown on the document. Default: the file name."),
+        article_url: external_exports.string().optional().describe(
+          "The link the card opens (http or https). Makes this an article post, with a link preview card. Needs article_title. Not with image_path or document_path."
+        ),
+        article_title: external_exports.string().optional().describe(
+          `The card's title, usually the page's og:title (max ${MAX_ARTICLE_TITLE_CHARS} characters). Required with article_url.`
+        ),
+        article_description: external_exports.string().optional().describe(
+          `The card's description, usually the page's og:description (max ${MAX_ARTICLE_TEXT_CHARS} characters). Optional.`
+        ),
+        article_thumbnail: external_exports.string().optional().describe(
+          "The card's image, usually the page's og:image: an absolute path to a local .jpg/.png/.gif, or an https URL to one (downloaded at preview, without any credential). LinkedIn recommends 1.91:1, 1200 x 627 px. Optional, but without it the card has no image."
+        ),
+        article_thumbnail_alt_text: external_exports.string().optional().describe("Alt text for the thumbnail, for screen readers."),
         confirm_token: external_exports.string().optional().describe(
           "Omit on the first call. Pass the token from the preview ONLY after the human said yes."
         )
@@ -37775,12 +38040,38 @@ function registerTools(server, gate = new ConfirmationGate()) {
         if (args.document_title && !args.document_path) {
           throw new Error("document_title needs document_path.");
         }
+        const wantsArticle = [
+          args.article_url,
+          args.article_title,
+          args.article_description,
+          args.article_thumbnail,
+          args.article_thumbnail_alt_text
+        ].some((v) => v !== void 0);
+        if (wantsArticle && (args.image_path || args.document_path)) {
+          throw new Error(
+            "A post carries one kind of content: an image, a document, OR an article card."
+          );
+        }
+        if (wantsArticle && (!args.article_url || args.article_title === void 0)) {
+          throw new Error(
+            "An article card needs both article_url and article_title."
+          );
+        }
+        const article = wantsArticle ? {
+          url: args.article_url,
+          title: args.article_title,
+          description: args.article_description,
+          thumbnail: args.article_thumbnail,
+          thumbnailAltText: args.article_thumbnail_alt_text
+        } : void 0;
+        if (article) checkArticle(article);
         const segments = parseMentions(text);
         const floor = lengthFloor(segments);
         if (floor > MAX_POST_CHARS) throw tooLong(floor, MAX_POST_CHARS);
         const media = args.image_path ? inspectMedia("image", args.image_path) : args.document_path ? inspectMedia("document", args.document_path) : void 0;
         const title = media?.kind === "document" ? args.document_title ?? media.name : void 0;
-        const content = {
+        const localThumb = article?.thumbnail && !isRemote(article.thumbnail) ? readThumbnail(article.thumbnail) : void 0;
+        const contentWith = (thumbSha) => ({
           organization,
           text,
           media: media ? {
@@ -37788,17 +38079,32 @@ function registerTools(server, gate = new ConfirmationGate()) {
             sha256: media.sha256,
             alt: args.image_alt_text,
             title
-          } : null
-        };
+          } : null,
+          ...article ? {
+            article: {
+              url: article.url,
+              title: article.title,
+              description: article.description ?? null,
+              thumbnail: article.thumbnail ?? null,
+              thumbnail_sha256: thumbSha ?? null,
+              thumbnail_alt: article.thumbnailAltText ?? null
+            }
+          } : {}
+        });
         if (args.confirm_token) {
           const claim2 = gate.claim(
             "post",
             args.confirm_token,
-            (p) => contentFingerprint(content, mentionsOf(p.pieces))
+            (p) => contentFingerprint(
+              contentWith(localThumb?.sha256 ?? p.thumbnail?.sha256),
+              mentionsOf(p.pieces)
+            )
           );
           if (claim2.verdict !== "ok") return ok(refusal(claim2.verdict));
-          const { pieces: pieces2 } = claim2.payload;
+          const { pieces: pieces2, thumbnail: fetched2 } = claim2.payload;
+          const thumb2 = localThumb ?? fetched2;
           const mediaUrn = media ? await uploadMedia(media) : void 0;
+          const thumbUrn = thumb2 ? await uploadMedia(thumb2) : void 0;
           const urn = await createPost({
             pieces: pieces2,
             media: media && mediaUrn ? {
@@ -37806,6 +38112,13 @@ function registerTools(server, gate = new ConfirmationGate()) {
               kind: media.kind,
               altText: args.image_alt_text,
               title
+            } : void 0,
+            article: article ? {
+              source: article.url,
+              title: article.title,
+              description: article.description,
+              thumbnail: thumbUrn,
+              thumbnailAltText: article.thumbnailAltText
             } : void 0
           });
           const log = logAction({
@@ -37814,6 +38127,11 @@ function registerTools(server, gate = new ConfirmationGate()) {
             urn,
             text,
             media: media ? { kind: media.kind, name: media.name, sha256: media.sha256 } : void 0,
+            article: article ? {
+              url: article.url,
+              title: article.title,
+              thumbnail: thumb2 ? { from: thumb2.from, sha256: thumb2.sha256 } : void 0
+            } : void 0,
             mentions: loggedMentions(mentionsOf(pieces2))
           });
           return ok(
@@ -37831,16 +38149,19 @@ function registerTools(server, gate = new ConfirmationGate()) {
         const length = charCount(shown);
         if (length > MAX_POST_CHARS) throw tooLong(length, MAX_POST_CHARS);
         const sent = commentaryOf(pieces).length;
-        if (media && sent > MAX_POST_CHARS) {
+        const attached = media ? media.kind === "image" ? "an image" : "a document" : article?.thumbnail ? "a card thumbnail" : void 0;
+        if (attached && sent > MAX_POST_CHARS) {
           throw new Error(
-            `As LinkedIn receives it (escapes and mention markup included) the post is ${sent} characters, over its ${MAX_POST_CHARS}, and it has a ${media.kind} attached. LinkedIn could refuse it after the upload, so it is not previewed. Shorten the text, or post it without the attachment. Nothing was published.`
+            `As LinkedIn receives it (escapes and mention markup included) the post is ${sent} characters, over its ${MAX_POST_CHARS}, and it has ${attached} attached. LinkedIn could refuse it after the upload, so it is not previewed. Shorten the text, or post it without the attachment. Nothing was published.`
           );
         }
+        const fetched = article?.thumbnail && !localThumb ? await fetchThumbnail(article.thumbnail) : void 0;
+        const thumb = localThumb ?? fetched;
         const mentions = mentionsOf(pieces);
         const token = gate.issue(
           "post",
-          contentFingerprint(content, mentions),
-          { pieces }
+          contentFingerprint(contentWith(thumb?.sha256), mentions),
+          { pieces, thumbnail: fetched }
         );
         return ok(
           [
@@ -37853,6 +38174,11 @@ function registerTools(server, gate = new ConfirmationGate()) {
               ...title ? [`Title:     ${title}`] : [],
               ...args.image_alt_text ? [`Alt text:  ${args.image_alt_text}`] : []
             ] : [],
+            ...article ? describeArticle(article, thumb) : [],
+            ...article && !thumb ? [
+              "NOTE:      no thumbnail: the card shows the title and the link without an image. LinkedIn does not fetch one from the page."
+            ] : [],
+            ...thumb ? thumbnailAdvice(thumb) : [],
             `Length:    ${length} characters`,
             ...sent > MAX_POST_CHARS ? [
               `WARNING:   as LinkedIn receives it (escapes and mention markup included) the post is ${sent} characters, over its ${MAX_POST_CHARS}. LinkedIn may refuse it at publish time; if it does, nothing is published. Shorten it to be safe.`
