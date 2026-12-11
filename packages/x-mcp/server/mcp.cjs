@@ -36545,6 +36545,7 @@ var EMPTY_COMPLETION_RESULT = {
 var import_node_crypto = require("node:crypto");
 var import_node_fs = require("node:fs");
 var import_node_os = require("node:os");
+var import_node_path = require("node:path");
 var DEFAULT_CREDENTIALS_PATH = `${(0, import_node_os.homedir)()}/.config/pappcorn/x-mcp/credentials.json`;
 var DEFAULT_CACHE_DIR = `${(0, import_node_os.homedir)()}/.cache/pappcorn/x-mcp`;
 var DEFAULT_API_URL = "https://api.x.com";
@@ -36554,11 +36555,16 @@ var XAccessError = class extends Error {
     this.name = "XAccessError";
   }
 };
+function envPath(value) {
+  if (!value) return void 0;
+  if (value === "~") return (0, import_node_os.homedir)();
+  return value.startsWith("~/") ? (0, import_node_path.join)((0, import_node_os.homedir)(), value.slice(2)) : value;
+}
 function credentialsPath() {
-  return process.env.X_MCP_CREDENTIALS || DEFAULT_CREDENTIALS_PATH;
+  return envPath(process.env.X_MCP_CREDENTIALS) || DEFAULT_CREDENTIALS_PATH;
 }
 function cacheDir() {
-  return process.env.X_MCP_CACHE_DIR || DEFAULT_CACHE_DIR;
+  return envPath(process.env.X_MCP_CACHE_DIR) || DEFAULT_CACHE_DIR;
 }
 function readVar(name) {
   const v = process.env[name];
@@ -36980,7 +36986,7 @@ async function createPost(text) {
 }
 var DEFAULT_LOG_DIR = `${(0, import_node_os2.homedir)()}/.local/state/pappcorn/x-mcp`;
 function logDir() {
-  return process.env.X_MCP_LOG_DIR || DEFAULT_LOG_DIR;
+  return envPath(process.env.X_MCP_LOG_DIR) || DEFAULT_LOG_DIR;
 }
 function logAction(entry) {
   const dir = logDir();
@@ -37071,54 +37077,101 @@ var LIGHT_RANGES = [
 ];
 var PRICE_USD = { post: 0.015, postWithLink: 0.2 };
 var PRICES_CHECKED = "2026-12-11";
-var TLDS = [
+var GENERIC_TLDS = [
   "com",
   "net",
   "org",
-  "io",
-  "ai",
-  "co",
-  "dev",
-  "app",
-  "me",
-  "tv",
-  "gg",
-  "so",
-  "sh",
-  "ly",
-  "xyz",
-  "tech",
-  "info",
-  "blog",
-  "news",
   "edu",
   "gov",
-  "es",
-  "mx",
-  "ar",
-  "cl",
-  "pe",
-  "uy",
-  "ec",
-  "ve",
-  "bo",
-  "py",
-  "br",
-  "us",
-  "uk",
-  "de",
-  "fr",
-  "it",
-  "nl",
-  "eu",
-  "ca",
-  "la"
+  "mil",
+  "int",
+  "info",
+  "biz",
+  "name",
+  "pro",
+  "mobi",
+  "aero",
+  "coop",
+  "museum",
+  "jobs",
+  "travel",
+  "tel",
+  "asia",
+  "cat",
+  "xyz",
+  "tech",
+  "dev",
+  "app",
+  "blog",
+  "news",
+  "lat",
+  "site",
+  "store",
+  "studio",
+  "online",
+  "shop",
+  "cloud",
+  "digital",
+  "agency",
+  "media",
+  "live",
+  "page",
+  "world",
+  "company",
+  "solutions",
+  "academy",
+  "design",
+  "email",
+  "link",
+  "art",
+  "club",
+  "space",
+  "website",
+  "today",
+  "network",
+  "systems",
+  "software",
+  "consulting",
+  "marketing",
+  "life",
+  "global",
+  "group",
+  "one",
+  "top",
+  "run",
+  "build",
+  "codes",
+  "tools",
+  "works",
+  "zone",
+  "team",
+  "center",
+  "events",
+  "social",
+  "blue",
+  "red",
+  "fun",
+  "land",
+  "wiki",
+  "ventures",
+  "capital",
+  "finance",
+  "money",
+  "bank",
+  "legal",
+  "health",
+  "care",
+  "school",
+  "university",
+  "education",
+  "courses",
+  "games",
+  "video"
 ];
+var TLD = `(?:${GENERIC_TLDS.join("|")}|[a-z]{2})`;
 var PROTOCOL_URL = /\bhttps?:\/\/[^\s<>"]+/giu;
 var BARE_DOMAIN = new RegExp(
-  String.raw`(?<![\p{L}\p{N}@#$._/-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:${TLDS.join(
-    "|"
-  )})(?![\p{L}\p{N}-])(?:/[^\s<>"]*)?`,
+  String.raw`(?<![\p{L}\p{N}@#$._/-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+${TLD}(?![\p{L}\p{N}-])(?:/[^\s<>"]*)?`,
   "giu"
 );
 var TRAILING = /[.,;:!?¡¿)\]}'"»”’…]+$/u;

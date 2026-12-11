@@ -12,6 +12,7 @@ import { after, beforeEach, describe, it } from 'node:test';
 import { fakeX, isolate, tempDir, type Call } from './helpers';
 import { DEFAULT_LOG_DIR } from '../src/core';
 import {
+  credentialsPath,
   DEFAULT_CACHE_DIR,
   DEFAULT_CREDENTIALS_PATH,
   getAccessToken,
@@ -114,6 +115,17 @@ describe('loadConfig', () => {
     process.env.X_USERNAME = '@ThePappCorn';
     resetConfigCache();
     assert.equal(loadConfig().expectedUsername, 'thepappcorn');
+  });
+
+  it('expands a leading ~ in a path set in an MCP config, as the setup does', () => {
+    const saved = process.env.X_MCP_CREDENTIALS;
+    try {
+      process.env.X_MCP_CREDENTIALS = '~/x/credentials.json';
+      assert.equal(credentialsPath(), join(homedir(), 'x/credentials.json'));
+    } finally {
+      if (saved === undefined) delete process.env.X_MCP_CREDENTIALS;
+      else process.env.X_MCP_CREDENTIALS = saved;
+    }
   });
 
   it('treats an unexpanded plugin placeholder as unset', () => {

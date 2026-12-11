@@ -58,6 +58,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
+import { join } from 'node:path';
 
 export const DEFAULT_CREDENTIALS_PATH = `${homedir()}/.config/pappcorn/x-mcp/credentials.json`;
 export const DEFAULT_CACHE_DIR = `${homedir()}/.cache/pappcorn/x-mcp`;
@@ -98,12 +99,20 @@ export class XAccessError extends Error {
   }
 }
 
+/** A path from the environment. An MCP config's JSON is not a shell, so a
+ *  leading ~ arrives as is: expand it here, the way the setup does. */
+export function envPath(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  if (value === '~') return homedir();
+  return value.startsWith('~/') ? join(homedir(), value.slice(2)) : value;
+}
+
 export function credentialsPath(): string {
-  return process.env.X_MCP_CREDENTIALS || DEFAULT_CREDENTIALS_PATH;
+  return envPath(process.env.X_MCP_CREDENTIALS) || DEFAULT_CREDENTIALS_PATH;
 }
 
 function cacheDir(): string {
-  return process.env.X_MCP_CACHE_DIR || DEFAULT_CACHE_DIR;
+  return envPath(process.env.X_MCP_CACHE_DIR) || DEFAULT_CACHE_DIR;
 }
 
 // An unset plugin user_config can surface as "" or as the literal unexpanded

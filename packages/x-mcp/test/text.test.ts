@@ -77,6 +77,18 @@ describe('links', () => {
       assert.deepEqual(findLinks(t), [], t);
   });
 
+  it('finds bare domains on LATAM country codes and newer generic TLDs', () => {
+    for (const d of [
+      'pappcorn.lat',
+      'blog.empresa.gt',
+      'tienda.com.cr',
+      'pappcorn.studio',
+      'empresa.online/precios',
+      'sitio.hn/x',
+    ])
+      assert.deepEqual(measure(`lee ${d} hoy`).links, [d], d);
+  });
+
   it('links a short country-code domain once it has a path, as X does', () => {
     assert.deepEqual(
       findLinks('mira bit.ly/abc'),

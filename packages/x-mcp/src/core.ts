@@ -14,7 +14,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 
 import { request, XApiError } from './api';
-import { loadConfig, XAccessError } from './config';
+import { envPath, loadConfig, XAccessError } from './config';
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Account
@@ -162,7 +162,7 @@ export async function createPost(text: string): Promise<string> {
 export const DEFAULT_LOG_DIR = `${homedir()}/.local/state/pappcorn/x-mcp`;
 
 function logDir(): string {
-  return process.env.X_MCP_LOG_DIR || DEFAULT_LOG_DIR;
+  return envPath(process.env.X_MCP_LOG_DIR) || DEFAULT_LOG_DIR;
 }
 
 /** Append-only local record of everything published, so "what did the
