@@ -70,9 +70,22 @@ describe('links', () => {
       'escribe a hola@pappcorn.com',
       'node v20.1 y node.js',
       'abre config.md y README.txt',
+      'corre install.sh, setup.py y mira socket.io',
+      'el hashtag #pappcorn.com',
       'e.g. y etc.',
     ])
       assert.deepEqual(findLinks(t), [], t);
+  });
+
+  it('links a short country-code domain once it has a path, as X does', () => {
+    assert.deepEqual(
+      findLinks('mira bit.ly/abc'),
+      ['bit.ly/abc'].map((url) => ({ start: 5, end: 15, url })),
+    );
+    assert.deepEqual(measure('lee pappcorn.com').links, ['pappcorn.com']);
+    assert.deepEqual(measure('lee blog.pappcorn.co').links, [
+      'blog.pappcorn.co',
+    ]);
   });
 
   it('counts the same link once, not once per pattern', () => {

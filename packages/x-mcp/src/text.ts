@@ -86,13 +86,22 @@ const TLDS = [
 
 const PROTOCOL_URL = /\bhttps?:\/\/[^\s<>"]+/giu;
 const BARE_DOMAIN = new RegExp(
-  String.raw`(?<![\p{L}\p{N}@._/-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:${TLDS.join(
+  String.raw`(?<![\p{L}\p{N}@#$._/-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:${TLDS.join(
     '|',
   )})(?![\p{L}\p{N}-])(?:/[^\s<>"]*)?`,
   'giu',
 );
 /** Punctuation that ends a sentence rather than a link. */
 const TRAILING = /[.,;:!?¡¿)\]}'"»”’…]+$/u;
+
+/** One label and a country-code TLD, with no path: `socket.io`, `install.sh`.
+ *  X does not link these (twitter-text's invalidShortDomain), so file names
+ *  that end in a ccTLD stay plain text. With a path, `bit.ly/x`, they link. */
+function isShortCcDomain(match: string): boolean {
+  if (match.includes('/')) return false;
+  const labels = match.split('.');
+  return labels.length === 2 && labels[1].length === 2;
+}
 
 export interface LinkSpan {
   start: number;
@@ -113,7 +122,9 @@ export function findLinks(input: string): LinkSpan[] {
     spans.push({ start, end, url });
   };
   for (const m of text.matchAll(PROTOCOL_URL)) add(m.index ?? 0, m[0]);
-  for (const m of text.matchAll(BARE_DOMAIN)) add(m.index ?? 0, m[0]);
+  for (const m of text.matchAll(BARE_DOMAIN)) {
+    if (!isShortCcDomain(m[0].replace(TRAILING, ''))) add(m.index ?? 0, m[0]);
+  }
   return spans.sort((a, b) => a.start - b.start);
 }
 

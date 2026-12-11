@@ -234,6 +234,70 @@ describe('token renewal', () => {
     }
   });
 
+  it('renews again when the renewal it joined brings back the token X refused it', async () => {
+    useFile({ client_id: 'c', refresh_token: 'rt-0' });
+    const fx = rotatingX();
+    try {
+      // One request starts a renewal with nothing to reject; another, whose
+      // at-1 X has just refused, arrives while it is in flight.
+      const [a, b] = await Promise.all([
+        getAccessToken(),
+        getAccessToken(true, 'at-1'),
+      ]);
+      assert.equal(a, 'at-1');
+      assert.equal(b, 'at-2', 'never hands back the refused token');
+      assert.equal(fx.calls.length, 2);
+    } finally {
+      fx.restore();
+    }
+  });
+
+  it('leaves alone a lock that someone else holds by the time it finishes', async () => {
+    useFile({ client_id: 'c', refresh_token: 'rt-0' });
+    const cache = process.env.X_MCP_CACHE_DIR as string;
+    const { readdirSync, readFileSync } = await import('node:fs');
+    let lock = '';
+    const fx = fakeX((c: Call) => {
+      if (!c.url.endsWith('/2/oauth2/token')) return undefined;
+      // While we renew, another process breaks our lock as stale and takes it.
+      lock = join(
+        cache,
+        readdirSync(cache).find((f) => f.endsWith('.lock')) as string,
+      );
+      writeFileSync(lock, 'someone-else');
+      return { json: { access_token: 'at-1', expires_in: 7200 } };
+    });
+    try {
+      assert.equal(await getAccessToken(), 'at-1');
+      assert.equal(readFileSync(lock, 'utf8'), 'someone-else');
+    } finally {
+      fx.restore();
+    }
+  });
+
+  it('gives up on a token renewal that hangs, before the lock looks stale', async () => {
+    useFile({ client_id: 'c', refresh_token: 'rt-0' });
+    const real = globalThis.fetch;
+    const fetchMs = LOCK.fetchMs;
+    LOCK.fetchMs = 50;
+    globalThis.fetch = ((_: unknown, init: { signal?: AbortSignal }) =>
+      new Promise((_r, reject) =>
+        init.signal?.addEventListener('abort', () =>
+          reject(init.signal?.reason),
+        ),
+      )) as typeof fetch;
+    try {
+      assert.ok(LOCK.fetchMs < LOCK.staleMs);
+      await assert.rejects(
+        getAccessToken(),
+        /did not answer the token renewal/,
+      );
+    } finally {
+      globalThis.fetch = real;
+      LOCK.fetchMs = fetchMs;
+    }
+  });
+
   it('waits for another process holding the lock, then reads its renewal', async () => {
     useFile({ client_id: 'c', refresh_token: 'rt-0' });
     const fx = rotatingX();

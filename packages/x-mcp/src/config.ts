@@ -55,6 +55,7 @@ import {
   rmSync,
   statSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 
@@ -275,7 +276,14 @@ function writeState(c: XCredentials, s: TokenState): void {
 
 const fresh = (expiresAt: number) => expiresAt - nowSeconds() > 60;
 
-export const LOCK = { waitMs: 20_000, staleMs: 60_000, pollMs: 100 };
+export const LOCK = {
+  waitMs: 20_000,
+  staleMs: 60_000,
+  pollMs: 100,
+  /** The token request gives up well before the lock looks stale, so no other
+   *  process ever breaks a lock whose owner is still renewing. */
+  fetchMs: 30_000,
+};
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Take the renewal lock for this credential, run `fn`, release. A lock older
@@ -285,9 +293,15 @@ async function withLock<T>(c: XCredentials, fn: () => Promise<T>): Promise<T> {
   mkdirSync(cacheDir(), { recursive: true, mode: 0o700 });
   const lock = `${statePath(c)}.lock`;
   const deadline = Date.now() + LOCK.waitMs;
+  const nonce = randomBytes(8).toString('hex');
   for (;;) {
     try {
-      closeSync(openSync(lock, 'wx', 0o600));
+      const fd = openSync(lock, 'wx', 0o600);
+      try {
+        writeSync(fd, nonce);
+      } finally {
+        closeSync(fd);
+      }
       break;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
@@ -309,7 +323,13 @@ async function withLock<T>(c: XCredentials, fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } finally {
-    rmSync(lock, { force: true });
+    // Only our own lock: if it was broken as stale and someone else holds it
+    // now, it is theirs to release.
+    try {
+      if (readFileSync(lock, 'utf8') === nonce) rmSync(lock, { force: true });
+    } catch {
+      // already gone
+    }
   }
 }
 
@@ -345,13 +365,18 @@ async function renew(c: XCredentials, rejected?: string): Promise<string> {
       return state.access_token;
 
     const refreshToken = state?.refresh_token ?? (c.refresh_token as string);
-    const res = await fetch(
-      tokenUrl(),
-      tokenRequestInit(c, {
+    const res = await fetch(tokenUrl(), {
+      ...tokenRequestInit(c, {
         grant_type: 'refresh_token',
         refresh_token: refreshToken,
       }),
-    );
+      signal: AbortSignal.timeout(LOCK.fetchMs),
+    }).catch((err: Error) => {
+      if (err.name !== 'TimeoutError') throw err;
+      throw new XAccessError(
+        `X did not answer the token renewal within ${LOCK.fetchMs / 1000}s. Retry in a moment.`,
+      );
+    });
     if (!res.ok) {
       // Only X's named error fields, never the request.
       let detail = `HTTP ${res.status}`;
@@ -399,7 +424,15 @@ function canRefresh(c: XCredentials): boolean {
 // One renewal at a time inside this process too.
 let inflight: Promise<string> | null = null;
 
-function renewOnce(c: XCredentials, rejected?: string): Promise<string> {
+async function renewOnce(c: XCredentials, rejected?: string): Promise<string> {
+  // Joining a renewal that someone else started: its token is only good to us
+  // if it is not the one X just refused us. Otherwise renew again ourselves.
+  while (inflight) {
+    const current = inflight;
+    const token = await current.catch(() => undefined);
+    if (token && token !== rejected) return token;
+    if (inflight === current) break;
+  }
   if (!inflight) {
     inflight = renew(c, rejected).finally(() => {
       inflight = null;

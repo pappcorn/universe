@@ -248,21 +248,22 @@ server.on('error', (err) => {
       'using it? Free the port, or register another callback URL and pass --port.',
   );
 });
-// Loopback only, never a public interface.
-server.listen(port, '127.0.0.1');
-
-process.stdout.write(
-  '\n== Authorize your X app for the account that will post ==\n\n' +
-    `Callback URL (must be registered on the app in console.x.com, exactly): ${redirectUri}\n\n` +
-    `1. OPEN THIS URL in a browser on THIS machine, logged in to X as ${
-      expectedUsername ? `@${expectedUsername}` : 'the account that will post'
-    }:\n\n` +
-    `${authUrl.toString()}\n\n` +
-    '   Check the account shown on the consent screen. If the browser is logged in to\n' +
-    '   another account, switch accounts in X first, or use a private window.\n\n' +
-    `2. Approve. X redirects to ${redirectUri}, and this script catches it. X's\n` +
-    '   authorization code lasts 30 seconds, so approve on this machine, not on a phone.\n\n' +
-    `Waiting (timeout ${TIMEOUT_MS / 60000} min)...\n`,
+// Loopback only, never a public interface. The URL is printed once the port
+// is listening, so a fast approval never finds nothing there.
+server.listen(port, '127.0.0.1', () =>
+  process.stdout.write(
+    '\n== Authorize your X app for the account that will post ==\n\n' +
+      `Callback URL (must be registered on the app in console.x.com, exactly): ${redirectUri}\n\n` +
+      `1. OPEN THIS URL in a browser on THIS machine, logged in to X as ${
+        expectedUsername ? `@${expectedUsername}` : 'the account that will post'
+      }:\n\n` +
+      `${authUrl.toString()}\n\n` +
+      '   Check the account shown on the consent screen. If the browser is logged in to\n' +
+      '   another account, switch accounts in X first, or use a private window.\n\n' +
+      `2. Approve. X redirects to ${redirectUri}, and this script catches it. X's\n` +
+      '   authorization code lasts 30 seconds, so approve on this machine, not on a phone.\n\n' +
+      `Waiting (timeout ${TIMEOUT_MS / 60000} min)...\n`,
+  ),
 );
 
 // Only X's named error fields, never the raw body, which could echo back what

@@ -36674,15 +36674,28 @@ function writeState(c, s) {
   }
 }
 var fresh = (expiresAt) => expiresAt - nowSeconds() > 60;
-var LOCK = { waitMs: 2e4, staleMs: 6e4, pollMs: 100 };
+var LOCK = {
+  waitMs: 2e4,
+  staleMs: 6e4,
+  pollMs: 100,
+  /** The token request gives up well before the lock looks stale, so no other
+   *  process ever breaks a lock whose owner is still renewing. */
+  fetchMs: 3e4
+};
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function withLock(c, fn) {
   (0, import_node_fs.mkdirSync)(cacheDir(), { recursive: true, mode: 448 });
   const lock = `${statePath(c)}.lock`;
   const deadline = Date.now() + LOCK.waitMs;
+  const nonce = (0, import_node_crypto.randomBytes)(8).toString("hex");
   for (; ; ) {
     try {
-      (0, import_node_fs.closeSync)((0, import_node_fs.openSync)(lock, "wx", 384));
+      const fd = (0, import_node_fs.openSync)(lock, "wx", 384);
+      try {
+        (0, import_node_fs.writeSync)(fd, nonce);
+      } finally {
+        (0, import_node_fs.closeSync)(fd);
+      }
       break;
     } catch (err) {
       if (err.code !== "EEXIST") throw err;
@@ -36702,7 +36715,10 @@ async function withLock(c, fn) {
   try {
     return await fn();
   } finally {
-    (0, import_node_fs.rmSync)(lock, { force: true });
+    try {
+      if ((0, import_node_fs.readFileSync)(lock, "utf8") === nonce) (0, import_node_fs.rmSync)(lock, { force: true });
+    } catch {
+    }
   }
 }
 function tokenUrl() {
@@ -36728,13 +36744,18 @@ async function renew(c, rejected) {
     if (state && fresh(state.expires_at) && state.access_token !== rejected)
       return state.access_token;
     const refreshToken = state?.refresh_token ?? c.refresh_token;
-    const res = await fetch(
-      tokenUrl(),
-      tokenRequestInit(c, {
+    const res = await fetch(tokenUrl(), {
+      ...tokenRequestInit(c, {
         grant_type: "refresh_token",
         refresh_token: refreshToken
-      })
-    );
+      }),
+      signal: AbortSignal.timeout(LOCK.fetchMs)
+    }).catch((err) => {
+      if (err.name !== "TimeoutError") throw err;
+      throw new XAccessError(
+        `X did not answer the token renewal within ${LOCK.fetchMs / 1e3}s. Retry in a moment.`
+      );
+    });
     if (!res.ok) {
       let detail = `HTTP ${res.status}`;
       try {
@@ -36765,7 +36786,13 @@ function canRefresh(c) {
   return Boolean(c.refresh_token && c.client_id);
 }
 var inflight = null;
-function renewOnce(c, rejected) {
+async function renewOnce(c, rejected) {
+  while (inflight) {
+    const current = inflight;
+    const token = await current.catch(() => void 0);
+    if (token && token !== rejected) return token;
+    if (inflight === current) break;
+  }
   if (!inflight) {
     inflight = renew(c, rejected).finally(() => {
       inflight = null;
@@ -37089,12 +37116,17 @@ var TLDS = [
 ];
 var PROTOCOL_URL = /\bhttps?:\/\/[^\s<>"]+/giu;
 var BARE_DOMAIN = new RegExp(
-  String.raw`(?<![\p{L}\p{N}@._/-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:${TLDS.join(
+  String.raw`(?<![\p{L}\p{N}@#$._/-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:${TLDS.join(
     "|"
   )})(?![\p{L}\p{N}-])(?:/[^\s<>"]*)?`,
   "giu"
 );
 var TRAILING = /[.,;:!?¡¿)\]}'"»”’…]+$/u;
+function isShortCcDomain(match) {
+  if (match.includes("/")) return false;
+  const labels = match.split(".");
+  return labels.length === 2 && labels[1].length === 2;
+}
 function findLinks(input2) {
   const text = input2.normalize("NFC");
   const spans = [];
@@ -37106,7 +37138,9 @@ function findLinks(input2) {
     spans.push({ start, end, url: url2 });
   };
   for (const m of text.matchAll(PROTOCOL_URL)) add(m.index ?? 0, m[0]);
-  for (const m of text.matchAll(BARE_DOMAIN)) add(m.index ?? 0, m[0]);
+  for (const m of text.matchAll(BARE_DOMAIN)) {
+    if (!isShortCcDomain(m[0].replace(TRAILING, ""))) add(m.index ?? 0, m[0]);
+  }
   return spans.sort((a, b) => a.start - b.start);
 }
 var segmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
@@ -37192,7 +37226,9 @@ function registerTools(server, gate = new ConfirmationGate()) {
     {
       description: "List the account's own recent posts, newest first, without replies or reposts: id, date, public metrics (impressions, likes, reposts, replies), link and text. Read-only. Use it to check whether an article was already shared before drafting a new post. X bills each post returned (about US$0.001 each; it returns at least 5).",
       inputSchema: {
-        count: external_exports.number().int().min(1).max(100).optional().describe("How many posts (1-100). Default 10.")
+        count: external_exports.number().int().min(1).max(100).optional().describe(
+          "How many posts (1-100). Default 10. X returns and bills at least 5."
+        )
       }
     },
     async ({ count }) => {

@@ -143,6 +143,11 @@ writes nothing** and tells you how to remove the access you just gave. If it
 is, it writes `~/.config/pappcorn/x-mcp/credentials.json` (chmod 600) and
 prints no token or secret.
 
+That file holds the Client Secret next to the tokens, because renewing the
+access token needs both. Treat it like a password: whoever copies it can post
+as the account until you revoke the app's access and regenerate the Client
+Secret (see [Revoking](#revoking)). Don't sync it to a cloud drive or commit it.
+
 From then on the connector refuses to post if its credential ever belongs to
 another account.
 

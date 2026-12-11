@@ -128,7 +128,9 @@ export function registerTools(
           .min(1)
           .max(100)
           .optional()
-          .describe('How many posts (1-100). Default 10.'),
+          .describe(
+            'How many posts (1-100). Default 10. X returns and bills at least 5.',
+          ),
       },
     },
     async ({ count }) => {
