@@ -81,6 +81,9 @@ const posts = () =>
 const TEXT =
   'Nuevo artículo: cómo le damos memoria a un agente.\n\nhttps://pappcorn.com/blog/memoria';
 
+/** Every URL in a tool's output, whole, so a check compares URLs exactly. */
+const urlsIn = (out: string): string[] => out.match(/https:\/\/\S+/g) ?? [];
+
 describe('x_post', () => {
   it('previews without publishing, and shows what the human must see', async () => {
     const out = await call('x_post', { text: TEXT });
@@ -89,7 +92,7 @@ describe('x_post', () => {
     assert.match(out, new RegExp(`As:\\s+@${USERNAME}`));
     assert.ok(out.includes(TEXT), 'the exact text is in the preview');
     assert.match(out, /Links:\s+\S/);
-    assert.ok(out.includes('https://pappcorn.com/blog/memoria'));
+    assert.ok(urlsIn(out).includes('https://pappcorn.com/blog/memoria'));
     assert.match(out, /Price:\s+US\$0\.20/);
     assert.match(out, /Length:\s+75 of 280/);
     tokenIn(out);
@@ -100,7 +103,9 @@ describe('x_post', () => {
     const out = await call('x_post', { text: TEXT, confirm_token: token });
     assert.match(out, /PUBLISHED as @examplecorp/);
     assert.ok(
-      out.includes('https://x.com/examplecorp/status/1900000000000000001'),
+      urlsIn(out).includes(
+        'https://x.com/examplecorp/status/1900000000000000001',
+      ),
     );
     assert.equal(posts().length, 1);
     assert.deepEqual(posts()[0].body, { text: TEXT });
@@ -205,6 +210,6 @@ describe('x_list_posts', () => {
     assert.equal(q.get('max_results'), '5', 'X takes at least 5');
     assert.equal(q.get('exclude'), 'replies,retweets');
     assert.match(out, /impressions 10 · likes 1/);
-    assert.ok(out.includes('https://x.com/examplecorp/status/1'));
+    assert.ok(urlsIn(out).includes('https://x.com/examplecorp/status/1'));
   });
 });
