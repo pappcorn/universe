@@ -25,10 +25,25 @@
 # with <name>-<version>.mcpb attached, built from the same commit. See the
 # `mcpb` job below.
 #
-# ── One-time setup ──
-# Either an npm automation token in the repo secret NPM_TOKEN, or (better) npm
-# trusted publishing configured for this repo, which drops the secret entirely.
-# Provenance requires `id-token: write`, which is already granted below.
+# ── One-time setup, per package ──
+# Publishing uses npm trusted publishing (OIDC): npm trusts this repo + this
+# workflow file, and the run exchanges its GitHub identity for a short-lived
+# token. This workflow reads no npm token. The trust is configured on npmjs.com
+# for EACH package (package → Settings → Trusted publishing → GitHub Actions):
+#
+#   Organization or user   pappcorn
+#   Repository             universe
+#   Workflow filename      release.yml
+#   Environment name       (empty)
+#   Allowed actions        npm publish
+#
+# A package without it cannot be published from here, and renaming this file
+# breaks all of them. The first publish must succeed within 2 days of creating
+# the configuration, or it expires. Details, and how a brand-new package gets its
+# first version: docs/maintaining.md → "npm trusted publishing".
+#
+# A tag runs THIS FILE AS IT WAS at the tagged commit, so re-running an old tag
+# uses the old publishing method.
 
 name: Release
 
@@ -47,7 +62,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      id-token: write # npm provenance
+      id-token: write # npm trusted publishing (OIDC) and provenance
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -102,9 +117,43 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 20
-          cache: npm
-          registry-url: https://registry.npmjs.org
+          # Trusted publishing needs Node >= 22.14.0 and npm >= 11.5.1. Node 22
+          # bundles npm 10, so 24 is the oldest line that has both out of the box.
+          node-version: 24
+          # No dependency cache in a release build: a cache entry written by
+          # another workflow run must not be able to reach what gets published.
+          package-manager-cache: false
+          # No `registry-url` on purpose. It writes an .npmrc whose auth line
+          # reads NODE_AUTH_TOKEN, and with no token npm would fall back to that
+          # unusable line whenever the OIDC exchange fails, turning a clear
+          # ENEEDAUTH into a misleading 404. npm's default registry is the one
+          # we publish to.
+
+      # Without this, a too-old npm skips OIDC silently and fails at the very end
+      # with an error about logging in.
+      - name: Assert Node and npm support trusted publishing
+        run: |
+          npm_version=$(npm --version)
+          # shellcheck disable=SC2016 # the ${} below are JavaScript, not shell
+          NPM_VERSION="$npm_version" node -e '
+            const older = (have, want) => {
+              const [h, w] = [have, want].map((v) => v.split("-")[0].split(".").map(Number));
+              const i = w.findIndex((n, k) => h[k] !== n);
+              return i !== -1 && !(h[i] > w[i]);
+            };
+            const found = [
+              ["Node", process.versions.node, "22.14.0"],
+              ["npm", process.env.NPM_VERSION, "11.5.1"],
+            ];
+            let failed = false;
+            for (const [name, have, want] of found) {
+              if (older(have, want)) {
+                console.log(`::error::${name} ${have} is too old: npm trusted publishing needs ${name} >= ${want}. Raise node-version in release.yml.`);
+                failed = true;
+              } else console.log(`${name} ${have} (needs >= ${want})`);
+            }
+            process.exit(failed ? 1 : 0);
+          '
 
       - run: npm ci --legacy-peer-deps
 
@@ -113,11 +162,13 @@ jobs:
       # discover that a sibling broke.
       - run: npx nx run-many -t build test
 
+      # No token here: npm detects GitHub Actions and authenticates over OIDC.
+      # ENEEDAUTH means npm did not accept the exchange, usually because this
+      # package has no valid trusted publisher. The reason is only logged at
+      # `verbose` (look for the lines starting with `npm verbose oidc`).
       - name: Publish
         working-directory: ${{ steps.tag.outputs.dir }}
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish --provenance --access public
+        run: npm publish --provenance --access public --loglevel verbose
 
   # The one-click Claude Desktop extension (.mcpb), for connectors that ship
   # one. It runs after npm so both channels carry the same commit, and it is
