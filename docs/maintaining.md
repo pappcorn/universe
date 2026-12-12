@@ -98,8 +98,8 @@ Notes:
 - Bump the lockfile entry by editing its `version` field, not by regenerating
   the lockfile. A regenerated lockfile drags in unrelated churn that depends on
   the npm version used to write it.
-- Only `gmail-mcp` has a `CHANGELOG.md` today. When you cut the next release of
-  `gsheets-mcp` or `whatsapp-mcp`, start one in the same format.
+- `whatsapp-mcp` has no `CHANGELOG.md` yet. When you cut its next release, start
+  one in the same format as the other connectors.
 - Touch only your product's own line in `marketplace.json`. Other open PRs edit
   neighboring lines; a reformat of the whole file conflicts with all of them.
 - Patch for fixes and dependency rebuilds, minor for new tools or new
@@ -169,9 +169,9 @@ differences cannot trip it.
    the GitHub Release for the tag with `<name>-<version>.mcpb` attached. It
    refuses to publish if the tag's version disagrees with `package.json`, or if
    the tagged commit is not on `main`. It runs `npm ci`, builds and tests the
-   whole workspace, then `npm publish --provenance`. It needs either the
-   `NPM_TOKEN` repository secret or npm trusted publishing configured for this
-   repo.
+   whole workspace, then `npm publish --provenance`. It authenticates with
+   [npm trusted publishing](#npm-trusted-publishing), which each package needs
+   configured on npmjs.com before its tag can publish.
 4. Check the result: `npm view @pappcorn/<name> version` shows the new version,
    and the npm page shows the provenance badge. The registry can take a minute
    or two to list a fresh version, so a stale answer right after a green run is
@@ -183,10 +183,62 @@ Tag the same commit that carries the bump, so npm and the plugin ship the same
 code under the same number. Never retag a published version; bump and release
 again instead.
 
+A tag runs `release.yml` as it was at the tagged commit. Re-running the release
+of an old tag therefore uses the old workflow, and a fix to the workflow only
+reaches a package through a new version and a new tag.
+
 **Skill packs** have no `package.json`, so `release.yml` does not apply and
 there is no tag. Step 1 is the whole release.
 
 **`product-team`** releases from its own repository. See its section below.
+
+### npm trusted publishing
+
+`release.yml` holds no npm token. npm trusts this repository and that one
+workflow file, and each run exchanges its GitHub identity (OIDC) for a
+short-lived token. npm's reference is
+[Trusted publishing for npm packages](https://docs.npmjs.com/trusted-publishers/).
+
+**The trust is configured per package, not per scope or per repository.** A
+package that doesn't have it yet cannot be published by a tag: the run fails at
+the Publish step with `ENEEDAUTH`. On npmjs.com, as a maintainer of the package,
+open the package → **Settings** → **Trusted publishing**, choose **GitHub
+Actions**, and fill in exactly this (every field is case-sensitive):
+
+| Field                | Value                                                    |
+| -------------------- | -------------------------------------------------------- |
+| Organization or user | `pappcorn`                                               |
+| Repository           | `universe`                                               |
+| Workflow filename    | `release.yml` (the filename only, no path)               |
+| Environment name     | leave empty                                              |
+| Allowed actions      | allow `npm publish` (direct publishing, not just staged) |
+
+What to know before you do it:
+
+- **The first publish has a deadline.** npm does not check the fields when you
+  save. A new configuration must complete one successful publish within 2 days,
+  or it expires and has to be deleted and created again. Configure it when the
+  release is ready to tag, not before.
+- **A saved configuration can't be edited.** Delete it and create a new one.
+- **Don't rename `release.yml`.** The filename is part of the trust, for every
+  package.
+- `repository.url` in the package's `package.json` must match this repository.
+- It needs Node 22.14.0 and npm 11.5.1 or later. The workflow checks both before
+  it installs anything.
+
+**A brand-new package** can't start this way: the trusted publisher is set in
+the settings of a package that already exists on npm. Its first version goes out
+by hand, from a maintainer's own npm login with 2FA:
+
+1. From a clean checkout of the merged commit, run `npm ci --legacy-peer-deps`
+   and `npx nx run-many -t build test`.
+2. In `packages/<name>`, run `npm publish --access public`. Scoped packages are
+   private by default, hence the flag. This version has no provenance, because
+   no CI run built it.
+3. Don't push a tag for that version: `release.yml` would try to publish it
+   again and fail.
+4. Configure the trusted publisher just before the next version, and release
+   that one with a tag like any other.
 
 ### Review
 
@@ -251,11 +303,11 @@ CODEOWNERS would request one anyway.
   `scripts/mint-token.mjs` (bin `pappcorn-gsheets-setup`). Tests:
   `packages/gsheets-mcp/test`. There is no CLI.
 - **Ships:** plugin runs the committed `server/mcp.cjs`; npm ships `dist/`,
-  `server/`, `scripts/` and README. npm bins: `gsheets-mcp`,
+  `server/`, `scripts/`, README and CHANGELOG. npm bins: `gsheets-mcp`,
   `pappcorn-gsheets-mcp` (server), `pappcorn-gsheets-setup`.
-- **Version lockstep:** `package.json`, `.claude-plugin/plugin.json`, its
-  `marketplace.json` line, its `package-lock.json` entry. No CHANGELOG yet;
-  start one at the next release.
+- **Version lockstep:** `package.json`, `.claude-plugin/plugin.json`, `VERSION`
+  in `src/version.ts`, its `marketplace.json` line, its `package-lock.json`
+  entry, `CHANGELOG.md`. `test/version.test.ts` fails if any of them disagree.
 - **Release tag:** `gsheets-mcp@<version>`.
 - **Setup guide:** [setup-google-sheets.md](setup-google-sheets.md); the
   package [README → Setup](../packages/gsheets-mcp/README.md#setup) stays the

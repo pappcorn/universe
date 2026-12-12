@@ -37686,11 +37686,14 @@ function registerTools(server) {
   );
 }
 
+// src/version.ts
+var VERSION = "0.2.1";
+
 // src/mcp.ts
 async function main() {
   const server = new McpServer({
     name: "gsheets",
-    version: "0.1.0"
+    version: VERSION
   });
   registerTools(server);
   const transport = new StdioServerTransport();
