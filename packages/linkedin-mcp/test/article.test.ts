@@ -108,7 +108,10 @@ const posts = () =>
   li.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/rest/posts'));
 const uploads = () => li.calls.filter((c) => c.method === 'PUT');
 const offLinkedIn = () =>
-  li.calls.filter((c) => !new URL(c.url).hostname.endsWith('linkedin.com'));
+  li.calls.filter((c) => {
+    const host = new URL(c.url).hostname;
+    return host !== 'linkedin.com' && !host.endsWith('.linkedin.com');
+  });
 const thumbGets = () =>
   li.calls.filter((c) => new URL(c.url).hostname === 'media.example.org');
 
