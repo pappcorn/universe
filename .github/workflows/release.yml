@@ -57,12 +57,17 @@ permissions:
   contents: read
 
 jobs:
-  publish:
+  # Everything that runs dependency code (install scripts, build, tests) happens
+  # here, without `id-token`. That permission is enough to publish any package
+  # that trusts this workflow, so only the `publish` job below gets it, and that
+  # job runs nothing but npm on the finished tarball.
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-      id-token: write # npm trusted publishing (OIDC) and provenance
+    outputs:
+      node-version: ${{ steps.node.outputs.node-version }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -115,6 +120,7 @@ jobs:
           fi
 
       - name: Set up Node
+        id: node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           # Trusted publishing needs Node >= 22.14.0 and npm >= 11.5.1. Node 22
@@ -123,14 +129,10 @@ jobs:
           # No dependency cache in a release build: a cache entry written by
           # another workflow run must not be able to reach what gets published.
           package-manager-cache: false
-          # No `registry-url` on purpose. It writes an .npmrc whose auth line
-          # reads NODE_AUTH_TOKEN, and with no token npm would fall back to that
-          # unusable line whenever the OIDC exchange fails, turning a clear
-          # ENEEDAUTH into a misleading 404. npm's default registry is the one
-          # we publish to.
 
       # Without this, a too-old npm skips OIDC silently and fails at the very end
-      # with an error about logging in.
+      # with an error about logging in. Checked here, before any work is done:
+      # the publish job sets up this exact Node version, and npm comes with it.
       - name: Assert Node and npm support trusted publishing
         run: |
           npm_version=$(npm --version)
@@ -162,13 +164,65 @@ jobs:
       # discover that a sibling broke.
       - run: npx nx run-many -t build test
 
+      - name: Pack
+        working-directory: ${{ steps.tag.outputs.dir }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/npm-package"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/npm-package"
+
+      - name: Hand the tarball to the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/npm-package/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC) and provenance
+    steps:
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ needs.build.outputs.node-version }}
+          package-manager-cache: false
+          # No `registry-url` on purpose. It writes an .npmrc whose auth line
+          # reads NODE_AUTH_TOKEN, and with no token npm would fall back to that
+          # unusable line whenever the OIDC exchange fails, turning a clear
+          # ENEEDAUTH into a misleading 404. npm's default registry is the one
+          # we publish to.
+
+      - name: Get the tarball
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+          path: npm-package
+
+      # The tag decides which package gets published, never the tarball: whatever
+      # ran in the build job must not be able to swap in another package.
+      - name: Assert the tarball is what the tag names
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          mv npm-package/*.tgz package.tgz
+          got=$(tar -xzOf package.tgz package/package.json | node -p "const p = JSON.parse(require('fs').readFileSync(0, 'utf8')); p.name + '@' + p.version")
+          if [ "$got" != "@pappcorn/$REF_NAME" ]; then
+            echo "::error::The tag names @pappcorn/$REF_NAME but the tarball is $got."
+            exit 1
+          fi
+          echo "Publishing $got"
+
       # No token here: npm detects GitHub Actions and authenticates over OIDC.
       # ENEEDAUTH means npm did not accept the exchange, usually because this
       # package has no valid trusted publisher. The reason is only logged at
       # `verbose` (look for the lines starting with `npm verbose oidc`).
       - name: Publish
-        working-directory: ${{ steps.tag.outputs.dir }}
-        run: npm publish --provenance --access public --loglevel verbose
+        run: npm publish ./package.tgz --provenance --access public --ignore-scripts --loglevel verbose
 
   # The one-click Claude Desktop extension (.mcpb), for connectors that ship
   # one. It runs after npm so both channels carry the same commit, and it is
