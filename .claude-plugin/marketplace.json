@@ -31,6 +31,12 @@
       "description": "Publish to your organization's LinkedIn Page (text, image, PDF carousel, article link card), read and answer comments as the Page, and read basic Page analytics, via LinkedIn's official Community Management API. Every post and comment is previewed and confirmed. Requires your own LinkedIn app, approved for that API, for a registered company."
     },
     {
+      "name": "x-mcp",
+      "source": "./packages/x-mcp",
+      "version": "0.1.0",
+      "description": "Publish posts on X as your own account, via X's official API v2, and read its recent posts. Every post is previewed with X's own length count and its price, and confirmed. Requires your own X app with pay-per-use credits."
+    },
+    {
       "name": "reminders-mcp",
       "source": "./packages/reminders-mcp",
       "version": "0.1.0",

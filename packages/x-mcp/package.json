@@ -1,0 +1,49 @@
+{
+  "name": "@pappcorn/x-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for X — publish posts AS YOUR OWN X ACCOUNT through X's official API v2 (OAuth 2.0, pay-per-use), every post previewed and confirmed, and read the account's recent posts. Uses your own X app.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pappcorn/universe.git",
+    "directory": "packages/x-mcp"
+  },
+  "homepage": "https://github.com/pappcorn/universe/tree/main/packages/x-mcp",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "x",
+    "twitter",
+    "claude"
+  ],
+  "type": "commonjs",
+  "main": "./dist/mcp.js",
+  "bin": {
+    "x-mcp": "./dist/mcp.js",
+    "pappcorn-x-mcp": "./dist/mcp.js",
+    "pappcorn-x": "./dist/cli.js",
+    "pappcorn-x-setup": "./scripts/setup.mjs"
+  },
+  "files": [
+    "dist",
+    "server",
+    "scripts",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json && npm run bundle",
+    "bundle": "esbuild src/mcp.ts --bundle --platform=node --format=cjs --target=node20 --outfile=server/mcp.cjs",
+    "x": "node -r @swc-node/register src/cli.ts",
+    "setup": "node scripts/setup.mjs",
+    "test": "node --test -r @swc-node/register test/*.test.ts",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "zod": "^4.6.5"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

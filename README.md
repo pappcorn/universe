@@ -17,7 +17,7 @@
 
 **PappCorn Universe is `pappcorn-plugins`, PappCorn's plugin catalog for
 Claude.** Connectors for your email, your spreadsheets, your WhatsApp, your
-company's LinkedIn Page and your Apple Reminders that run on your own credentials, skill packs that help you configure your AI for
+company's LinkedIn Page, your X account and your Apple Reminders that run on your own credentials, skill packs that help you configure your AI for
 your own work, and a licensed product team of agents. Everything except the
 product team is free and MIT, and you can read every line before you trust it.
 
@@ -130,13 +130,21 @@ Claude Desktop and Cowork.
 
 </td>
 <td width="50%" valign="top">
+
+### 𝕏 [x-mcp](packages/x-mcp)
+
+![Free · MIT](https://img.shields.io/badge/free-MIT-00d9ff?style=flat-square&labelColor=161519) **Connector**
+
+Publish posts on X as your own account, through X's official API. Each preview
+shows X's own length count and what the post costs before you confirm.
+
 </td>
 </tr>
 </table>
 
 **Connectors** are open source and bring-your-own-credentials. Each one runs
-as a local process on your machine, signs in with your own Google, Meta or
-LinkedIn credentials, and talks straight to that vendor with no server in
+as a local process on your machine, signs in with your own Google, Meta,
+LinkedIn or X credentials, and talks straight to that vendor with no server in
 between. The Apple Reminders connector needs no credential at all: it talks to
 the Reminders app on your own Mac, and macOS asks you once for permission.
 The YouTube transcripts connector needs none either: it reads the public
@@ -168,6 +176,7 @@ which is expected, not broken. To request access to `product-team`, write to
 /plugin install gsheets-mcp@pappcorn-plugins
 /plugin install whatsapp-mcp@pappcorn-plugins
 /plugin install linkedin-mcp@pappcorn-plugins
+/plugin install x-mcp@pappcorn-plugins
 /plugin install reminders-mcp@pappcorn-plugins
 /plugin install youtube-mcp@pappcorn-plugins
 /plugin install best-practices-git@pappcorn-plugins
@@ -184,6 +193,7 @@ first:
 | 📊 Google Sheets | [Connect your own Google Sheets account](docs/setup-google-sheets.md)                                         | ~10 min | Its own APIs and token, separate from Gmail's |
 | 💬 WhatsApp      | [Connect your own WhatsApp number](docs/setup-meta-whatsapp.md)                                               |         | Free test number, no line to buy              |
 | 📣 LinkedIn      | [Connect your organization's LinkedIn Page](docs/setup-linkedin.md)                                           | ~15 min | Registered company and LinkedIn's approval    |
+| 𝕏 X              | [Connect your X account](docs/setup-x.md)                                                                     | ~15 min | Pay-per-use credits on your own X app         |
 | ⏰ Reminders     | [Connect Apple Reminders](docs/setup-apple-reminders.md)                                                      | ~2 min  | macOS only. No account: one permission click  |
 | ▶️ YouTube       | [Install the YouTube transcripts connector](docs/setup-youtube.md)                                            | ~1 min  | No account, no key: nothing to set up         |
 

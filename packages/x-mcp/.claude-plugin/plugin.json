@@ -1,0 +1,40 @@
+{
+  "name": "x-mcp",
+  "displayName": "X",
+  "version": "0.1.0",
+  "description": "Publish posts on X as your own account, through X's official API v2, and read the account's recent posts. Every post is previewed with X's own length count and its price, and confirmed before it goes out. Requires your own X app with pay-per-use credits. Your credentials stay on your machine.",
+  "author": { "name": "PappCorn" },
+  "homepage": "https://github.com/pappcorn/universe/tree/main/packages/x-mcp",
+  "repository": "https://github.com/pappcorn/universe",
+  "license": "MIT",
+  "keywords": ["x", "twitter", "social-media", "mcp"],
+  "mcpServers": "./.mcp.json",
+  "userConfig": {
+    "client_id": {
+      "type": "string",
+      "title": "X app OAuth 2.0 Client ID",
+      "description": "From your app's keys in console.x.com. See docs/setup-x.md. Leave every field empty to use the credential file the setup script writes instead ($X_MCP_CREDENTIALS, default ~/.config/pappcorn/x-mcp/credentials.json). That is the recommended path.",
+      "required": false
+    },
+    "client_secret": {
+      "type": "string",
+      "title": "X app OAuth 2.0 Client Secret",
+      "description": "From the same place. Stored in your OS keychain, never written to disk by this plugin. Needed to renew the access token.",
+      "sensitive": true,
+      "required": false
+    },
+    "refresh_token": {
+      "type": "string",
+      "title": "Refresh token",
+      "description": "Printed nowhere: the setup script writes it to its credential file. Leave empty if you use the credential file. The connector keeps the renewed tokens in ~/.cache/pappcorn/x-mcp.",
+      "sensitive": true,
+      "required": false
+    },
+    "username": {
+      "type": "string",
+      "title": "Account to post as",
+      "description": "The X handle, without @. The connector refuses to post if the credential belongs to any other account. Leave empty to use the account the setup recorded.",
+      "required": false
+    }
+  }
+}

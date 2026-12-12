@@ -8,6 +8,8 @@ Do the account setup first — the connector is useless without a credential:
 - **WhatsApp** → [setup-meta-whatsapp.md](setup-meta-whatsapp.md)
 - **LinkedIn Pages** → [setup-linkedin.md](setup-linkedin.md) (needs a
   registered company and LinkedIn's approval of your own app)
+- **X** → [setup-x.md](setup-x.md) (your own X app, loaded with
+  pay-per-use credits)
 - **Apple Reminders** (macOS) → [setup-apple-reminders.md](setup-apple-reminders.md)
   (no account: one macOS permission click)
 - **YouTube transcripts** → [setup-youtube.md](setup-youtube.md) (no account,
@@ -79,6 +81,12 @@ token and Page ID. Leave all five empty to use the credential file its setup
 script wrote, which is the recommended path: that script is the only way to
 authorize the app anyway.
 
+**X** asks for: client ID, client secret, refresh token and the account to
+post as. Leave all four empty to use the credential file its setup script
+wrote, which is the recommended path: X replaces the refresh token each time
+it is used, and the connector keeps the newest one in
+`~/.cache/pappcorn/x-mcp/`.
+
 **Apple Reminders** asks for nothing. The first call makes macOS ask whether
 the app running Claude Code (your **terminal app**: Terminal, iTerm, Ghostty…)
 may control Reminders. Click **Allow**. It needs Node.js 20 or newer.
@@ -97,10 +105,11 @@ The connectors are published —
 [`@pappcorn/gmail-mcp`](https://www.npmjs.com/package/@pappcorn/gmail-mcp),
 [`@pappcorn/gsheets-mcp`](https://www.npmjs.com/package/@pappcorn/gsheets-mcp),
 [`@pappcorn/whatsapp-mcp`](https://www.npmjs.com/package/@pappcorn/whatsapp-mcp)
-and [`@pappcorn/linkedin-mcp`](https://www.npmjs.com/package/@pappcorn/linkedin-mcp) —
+[`@pappcorn/linkedin-mcp`](https://www.npmjs.com/package/@pappcorn/linkedin-mcp)
+and [`@pappcorn/x-mcp`](https://www.npmjs.com/package/@pappcorn/x-mcp) —
 so any MCP config can launch them with `npx` — nothing to download first. The
 examples below use Gmail; swap in `@pappcorn/gsheets-mcp`,
-`@pappcorn/whatsapp-mcp` or `@pappcorn/linkedin-mcp` (and a matching server
+`@pappcorn/whatsapp-mcp`, `@pappcorn/linkedin-mcp` or `@pappcorn/x-mcp` (and a matching server
 name) for the others.
 
 **Claude Code** — add to `.mcp.json` in your project:
@@ -194,6 +203,7 @@ Before wiring it into your client, check the credential from a terminal:
 npx -y -p @pappcorn/gmail-mcp    pappcorn-gmail    whoami
 npx -y -p @pappcorn/whatsapp-mcp pappcorn-whatsapp whoami
 npx -y -p @pappcorn/linkedin-mcp pappcorn-linkedin whoami
+npx -y -p @pappcorn/x-mcp        pappcorn-x        whoami
 npx -y -p @pappcorn/reminders-mcp pappcorn-reminders whoami   # macOS
 ```
 
@@ -292,6 +302,17 @@ Useful when running from source or scripting.
 | `LINKEDIN_API_VERSION`                                                     | LinkedIn API version, `YYYYMM`. Defaults to `202610`.                                                     |
 | `LINKEDIN_MCP_LOG_DIR`                                                     | Where the local log of published posts and comments goes. Default `~/.local/state/pappcorn/linkedin-mcp`. |
 
+**X** — read from the process environment only (no `.env` search).
+
+| Variable                                                | Purpose                                                                               |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `X_MCP_CREDENTIALS`                                     | Path to the credential file. Default `~/.config/pappcorn/x-mcp/credentials.json`.     |
+| `X_REFRESH_TOKEN` + `X_CLIENT_ID` (+ `X_CLIENT_SECRET`) | Renewable credential supplied directly. Takes precedence over the file.               |
+| `X_ACCESS_TOKEN`                                        | Access token supplied directly (two-hour life). Takes precedence over the file.       |
+| `X_USERNAME`                                            | The handle the connector must post as. Default: the one the setup recorded.           |
+| `X_MCP_CACHE_DIR`                                       | Where renewed tokens are kept. Default `~/.cache/pappcorn/x-mcp`.                     |
+| `X_MCP_LOG_DIR`                                         | Where the local log of published posts goes. Default `~/.local/state/pappcorn/x-mcp`. |
+
 **Apple Reminders** — read from the process environment only. Nothing is required.
 
 | Variable                   | Purpose                                                    |
@@ -321,6 +342,12 @@ actually revoke:
   also reset the Client Secret in the app's Auth tab. Deleting
   `~/.config/pappcorn/linkedin-mcp/` only stops that machine: the token stays
   alive until it is revoked in LinkedIn.
+
+- **X** — log in to X as the account, then Settings → Security and account
+  access → Apps and sessions → Connected apps → revoke your app. You can also
+  regenerate the Client Secret in console.x.com. Deleting
+  `~/.config/pappcorn/x-mcp/` and `~/.cache/pappcorn/x-mcp/` only stops that
+  machine.
 
 - **Apple Reminders** — no credential exists. To withdraw access, System
   Settings → Privacy & Security → Automation → switch off **Reminders** under

@@ -109,7 +109,7 @@ things we will not merge:
 3. **No hardcoded account, tenant, number, or ID.** Everything comes from
    configuration. Someone else's setup must never be baked into the source.
 4. **Outward-facing actions confirm first.** Sending an email or a WhatsApp
-   message reaches a real person and can cost money. Tools that do this state it
+   message, or publishing a post, reaches real people and can cost money. Tools that do this state it
    plainly in their description so the model asks before acting.
 5. **Destructive operations stay out.** The Gmail connector labels and archives;
    it does not delete. If you need deletion, fork it.
