@@ -40,7 +40,8 @@ Every PR runs four checks: **CI** (`nx affected` lint/test/build),
 **`claude-review`** — an automated code review (workflow "Claude Code Review")
 that posts a `## Findings` comment and fails the check while any 🔴 Important
 finding remains — plus **CodeQL** and a **secret scan** on the diff. 🟡 Nit and
-🟣 Pre-existing review findings never block.
+🟣 Pre-existing review findings never block. What the reviewer looks for is in
+[REVIEW.md](REVIEW.md), read from the base branch.
 
 To clear a red review, fix the 🔴 findings and push (the gate re-runs on every
 push and only grades the current diff), or reply on the PR mentioning `@claude`
