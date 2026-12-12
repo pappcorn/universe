@@ -194,6 +194,14 @@ it is. The preview shows the name LinkedIn
 has for it, which is the one that gets published. The full syntax is in the
 connector's README, under "Mentions".
 
+To share a link with its preview card (title, description and image), ask for
+an article post. LinkedIn does not build the card from a link in the text when
+the post comes through the API, so the assistant passes the card's fields
+itself: the link, the title, an optional description, and an optional thumbnail
+(a local image, or an https link to one, usually the page's `og:image`). The
+preview shows the whole card before anything is published. The details are in
+the connector's README, under "Article cards".
+
 ---
 
 ## Tokens, and how long this lasts
@@ -250,6 +258,8 @@ so record carefully.
 | A tool answers `HTTP 429`                                                                      | Development-tier call budget used up for now. Wait and retry later.                                                                                                                                                                                                                       |
 | `The access token expired … no refresh token`                                                  | Your credential holds no refresh token, so it cannot renew. Re-run Step 6.                                                                                                                                                                                                                |
 | A mention `does not resolve`                                                                   | The page address is wrong, or it is an organization id (`urn:li:organization:<id>`, or a numeric `linkedin.com/company/<id>` address) that you do not administer. Use the page's vanity address, `@[Name](https://www.linkedin.com/company/<vanity>/)`, pasted from the browser as it is. |
+| A link in the post shows no preview card                                                       | LinkedIn does not read links in text posted through the API. Post it as an article card instead: pass `article_url`, `article_title` and, for the image, `article_thumbnail`.                                                                                                             |
+| The thumbnail `is not a JPG, PNG or GIF`                                                       | LinkedIn takes only those three formats. Many sites serve `og:image` as WebP: point to a JPG or PNG version, or convert it and pass a local file.                                                                                                                                         |
 | A mention `is not a target this connector can mention`, `has a space`, or `has no closing ")"` | The text between the parentheses is not a LinkedIn company, school or showcase page address or URN, or the `@[Name](…)` syntax has a stray space or a missing `)`. Paste the page address from the browser as it is, right after `]`.                                                     |
 
 ## Where the files live, and revoking access

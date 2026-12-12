@@ -917,7 +917,7 @@ describe('linkedin_post — the length limit', () => {
     });
     assert.match(
       out,
-      /^ERROR: As LinkedIn receives it .* the post is 3200 characters, over its 3000, and it has a image attached\..*Nothing was published\./s,
+      /^ERROR: As LinkedIn receives it .* the post is 3200 characters, over its 3000, and it has an image attached\..*Nothing was published\./s,
     );
     assert.doesNotMatch(out, /confirm_token/);
     assert.equal(posts().length, 0);

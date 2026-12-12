@@ -7,6 +7,7 @@
 // Endpoints, checked against LinkedIn's Marketing API docs (version 202610) on
 // 2026-10-29:
 //   posts          POST /rest/posts · GET /rest/posts?q=author
+//                  (article content checked 2026-12-11; see article.ts)
 //   images         POST /rest/images?action=initializeUpload → PUT bytes → GET status
 //   documents      POST /rest/documents?action=initializeUpload → PUT bytes → GET status
 //   comments       GET/POST /rest/socialActions/{post or comment URN}/comments
@@ -379,6 +380,15 @@ export interface NewPost {
     altText?: string;
     title?: string;
   };
+  /** A link card. Exclusive with media: a post has one kind of content. */
+  article?: {
+    source: string;
+    title: string;
+    description?: string;
+    /** urn:li:image:… uploaded through the Images API. */
+    thumbnail?: string;
+    thumbnailAltText?: string;
+  };
 }
 
 export function buildPostBody(
@@ -404,6 +414,17 @@ export function buildPostBody(
     if (post.media.kind === 'document' && post.media.title)
       media.title = post.media.title;
     body.content = { media };
+  } else if (post.article) {
+    const a = post.article;
+    const article: Record<string, string> = {
+      source: a.source,
+      title: a.title,
+    };
+    if (a.description) article.description = a.description;
+    if (a.thumbnail) article.thumbnail = a.thumbnail;
+    if (a.thumbnail && a.thumbnailAltText)
+      article.thumbnailAltText = a.thumbnailAltText;
+    body.content = { article };
   }
   return body;
 }
@@ -649,6 +670,11 @@ export function logAction(entry: {
   text: string;
   target?: string;
   media?: { kind: string; name: string; sha256: string };
+  article?: {
+    url: string;
+    title: string;
+    thumbnail?: { from: string; sha256: string };
+  };
   mentions?: Array<{ urn: string; name: string }>;
 }): { logged: boolean; path: string; error?: string } {
   const dir = logDir();

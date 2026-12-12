@@ -99,7 +99,8 @@ export function refusal(result: Exclude<RedeemResult, 'ok'>): string {
       'single-use and do not survive a restart).',
     expired: `that confirm_token expired (they last ${TOKEN_TTL_MS / 60000} minutes).`,
     mismatch:
-      'the content is not what was previewed: the text, the target or the attached file ' +
+      'the content is not what was previewed: the text, the target, the attached file or the ' +
+      'article card ' +
       'changed after the preview. The token is now spent.',
   }[result];
   return (
