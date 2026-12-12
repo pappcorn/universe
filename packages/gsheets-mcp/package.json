@@ -1,6 +1,6 @@
 {
   "name": "@pappcorn/gsheets-mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "MCP server for Google Sheets — inspect, search and EDIT spreadsheets shared with you, in place, without loading them into the context. Uses your own Google OAuth app or service account.",
   "license": "MIT",
   "repository": {
@@ -27,7 +27,8 @@
     "dist",
     "server",
     "scripts",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.lib.json && npm run bundle",

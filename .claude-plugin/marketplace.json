@@ -15,7 +15,7 @@
     {
       "name": "gsheets-mcp",
       "source": "./packages/gsheets-mcp",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "description": "Inspect, search and EDIT Google Sheets that were shared with you — in place, without loading the file into the context. Every write is previewed and confirmed. Uses your own Google OAuth app or service account."
     },
     {
