@@ -3,8 +3,8 @@
 **Tres skills para configurar tu propia IA, no solo usarla.**
 
 La IA rinde mucho más cuando está configurada para ti. Estas skills no te entregan nada hecho:
-Cris, la anfitriona de IA de PappCorn, te entrevista, propone y escribe contigo, y al final tienes
-algo tuyo que entiendes y puedes cambiar.
+te entrevistan, proponen y escriben contigo, y al final tienes algo tuyo que entiendes y puedes
+cambiar.
 
 > **English summary.** A free, MIT-licensed skill pack, written in Spanish for a LATAM audience.
 > Three skills that guide a person to configure their own AI: build a small focused agent, teach
