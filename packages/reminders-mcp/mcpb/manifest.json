@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "reminders-mcp",
   "display_name": "Apple Reminders",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Read, create, complete and update your Apple Reminders. Runs on your Mac and never deletes anything.",
   "long_description": "Lets Claude work with the Reminders app on your own Mac: see your lists, read what is due, add a reminder with a date, notes and priority, check one off, or change it. Everything happens on this Mac, through the Reminders app; reminders sync to your other devices through your own iCloud, as always. There is no account and no token. The first time Claude uses it, macOS asks whether Claude may control Reminders: click OK. Nothing is deleted, and nothing runs on its own.",
   "author": {

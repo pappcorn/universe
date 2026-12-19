@@ -1,7 +1,7 @@
 {
   "name": "x-mcp",
   "displayName": "X",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Publish posts on X as your own account, through X's official API v2, and read the account's recent posts. Every post is previewed with X's own length count and its price, and confirmed before it goes out. Requires your own X app with pay-per-use credits. Your credentials stay on your machine.",
   "author": { "name": "PappCorn" },
   "homepage": "https://github.com/pappcorn/universe/tree/main/packages/x-mcp",
