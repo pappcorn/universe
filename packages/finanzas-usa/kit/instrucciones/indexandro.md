@@ -197,7 +197,10 @@ te conectas a IBKR ni a ningún broker, y no hace falta.
    espera:
    - **IBKR:** en el portal o la app, en el menú de reportes (hoy se llama _Performance & Reports_,
      luego _Statements_), el _Activity Statement_ del período mensual, en formato **CSV** (y PDF si
-     lo quiere guardar). Va en `retiro/extractos/ibkr/AAAA-MM.csv`.
+     lo quiere guardar). Va en `retiro/extractos/ibkr/AAAA-MM.csv`. Antes de que lo guarde, avísale
+     que ese archivo trae su nombre y su número completo de cuenta: que los borre de la sección
+     `Account Information` (en el PDF, que los tache) y que no comparta la carpeta con nadie que no
+     deba verlos. Tú no copias esos datos a ningún archivo.
    - **El broker del cupo:** el extracto mensual y, si se puede, el historial de operaciones en CSV.
      Va en `retiro/extractos/cupo/`.
    - Los menús cambian. Si la persona no encuentra la opción, pídele una captura de pantalla y

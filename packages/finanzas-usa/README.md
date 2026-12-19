@@ -124,8 +124,9 @@ guía, busca una opción parecida en la barra lateral o en Ajustes.
 
 1. **Nunca** le escribas a un agente contraseñas, códigos de verificación ni respuestas de
    seguridad.
-2. Antes de guardar documentos de impuestos en la carpeta, tacha el número de Seguro Social (SSN),
-   el EIN y los números completos de cuenta. No hacen falta.
+2. Antes de guardar documentos de impuestos o extractos del broker en la carpeta, tacha el número de
+   Seguro Social (SSN), el EIN y los números completos de cuenta. No hacen falta. El extracto de
+   Interactive Brokers trae tu nombre y tu número de cuenta en la sección `Account Information`.
 3. Los agentes **no reemplazan** a tu CPA ni a un asesor financiero con licencia.
 
 ## Lo que estos agentes no hacen

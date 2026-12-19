@@ -158,6 +158,10 @@ test('the doctrine that must survive any rewrite is still there', () => {
     ])
       assert.match(text, re, `${agent} lost: ${what}`);
   for (const [re, what] of [
+    [
+      /`Account Information`/,
+      'warns that the statement carries the account number',
+    ],
     [/`Header` más cercana/, 'nearest header row'],
     [/solo las filas `Summary`/, 'no double-counted lots'],
     [/solo las `Order`/, 'no double-counted closed lots'],
