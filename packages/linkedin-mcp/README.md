@@ -262,6 +262,30 @@ API:
 The consent screen lists them. If your app's Auth tab shows different scope
 names, pass `--scopes "…"` to the setup script.
 
+### More scopes than these
+
+To authorize the same app with extra scopes, for instance so another tool of
+yours can use the same credential, pass the **whole** list to `--scopes`: the
+five above plus the extra ones, not the extra ones alone.
+
+```bash
+npx -y -p @pappcorn/linkedin-mcp pappcorn-linkedin-setup \
+  --client-id <your-client-id> --client-secret-file <file-holding-only-the-secret> \
+  --scopes "w_organization_social r_organization_social w_organization_social_feed r_organization_social_feed rw_organization_admin <extra-scope> <extra-scope>"
+```
+
+Keep passing that same list every time you run the setup again. LinkedIn
+invalidates your earlier tokens for an app when you authorize it again with a
+different set of scopes, so a run with fewer scopes would cut off whatever else
+used them. The setup script guards against that: if the credential it is about
+to replace has scopes the new run would not request, it names them, prints the
+`--scopes` list that keeps them, and stops before opening the consent screen.
+Add `--force` to drop them on purpose.
+
+Before it replaces a credential, the script copies it to
+`credentials.json.bak-<UTC time>` (chmod 600) in the same folder. Delete the
+copy once the new credential works: it holds tokens and the Client Secret too.
+
 ## Tokens
 
 LinkedIn access tokens last about **two months**, and a Development-tier app

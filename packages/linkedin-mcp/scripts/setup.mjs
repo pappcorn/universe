@@ -19,7 +19,14 @@
 //      administers. With exactly one, it is recorded; with several, pass
 //      --organization <id>. A Page you are not an ADMINISTRATOR of is refused.
 //   5. Writes the credential file (chmod 600) and reports when the tokens
-//      expire. No token or secret is ever printed.
+//      expire. No token or secret is ever printed. A credential already there
+//      is first copied to credentials.json.bak-<UTC time> (chmod 600).
+//
+// LinkedIn invalidates a member's earlier access tokens for an app when that
+// member authorizes the same app again with a different set of scopes. So
+// before asking for consent, the script compares the scopes it is about to
+// request with those of the credential already at the output path, and stops
+// if any would be dropped, unless --force is given.
 
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
@@ -39,7 +46,9 @@ const DEFAULT_PORT = 8919;
 //                             r_organization_social.
 // rw_organization_admin       look up the Pages you administer, and Page analytics.
 // All five come with the Community Management API; the consent screen shows
-// them to you. --scopes overrides, e.g. if your app's Auth tab lists others.
+// them to you. --scopes overrides, e.g. if your app's Auth tab lists others,
+// or to request more scopes than these (give the whole list, not only the
+// extra ones).
 const DEFAULT_SCOPES = [
   'w_organization_social',
   'r_organization_social',
@@ -77,7 +86,7 @@ const expand = (p) => (p.startsWith('~/') ? `${homedir()}${p.slice(1)}` : p);
 
 const USAGE = `Usage: pappcorn-linkedin-setup --client-id <id> --client-secret-file <path>
        [--organization <id>] [--port ${DEFAULT_PORT}] [--out ${pretty(DEFAULT_OUT)}]
-       [--scopes "${DEFAULT_SCOPES.join(' ')}"]
+       [--scopes "${DEFAULT_SCOPES.join(' ')}"] [--force]
 
 Authorizes your own LinkedIn app as an administrator of your Page and writes the
 credential file the connector reads (chmod 600).
@@ -94,8 +103,15 @@ credential file the connector reads (chmod 600).
   --out                 Where to write the credential. Default: the path the
                         connector reads ($LINKEDIN_MCP_CREDENTIALS, else the path
                         above).
-  --scopes              Space-separated OAuth scopes. Default:
+  --scopes              Space-separated OAuth scopes, the WHOLE list. Default:
                         ${DEFAULT_SCOPES.join(' ')}
+  --force               Authorize even if the new scope list drops scopes the
+                        existing credential has. LinkedIn invalidates the
+                        earlier tokens of a member who authorizes again with
+                        different scopes, so anything else using them stops.
+
+An existing credential file is copied to <file>.bak-<UTC time> (chmod 600)
+before it is replaced.
 
 Walkthrough: docs/setup-linkedin.md
 `;
@@ -148,6 +164,45 @@ const scopes =
   typeof flags.scopes === 'string'
     ? flags.scopes.split(/[\s,]+/).filter(Boolean)
     : DEFAULT_SCOPES;
+// Scopes the existing credential has and this run would not request. LinkedIn
+// invalidates a member's earlier tokens when they authorize again with a
+// different scope set, so dropping one silently breaks whatever else relies on
+// those tokens. The invalidation is per app, so a credential from another
+// app (another client_id) is not guarded. Only scope names are printed.
+function existingScopes(path) {
+  let cred;
+  try {
+    cred = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return []; // no file, or not one we can read: nothing to compare
+  }
+  if (typeof cred.client_id === 'string' && cred.client_id !== clientId)
+    return [];
+  return typeof cred.scope === 'string'
+    ? cred.scope.split(/[\s,]+/).filter(Boolean)
+    : [];
+}
+const previousScopes = existingScopes(outPath);
+const dropped = previousScopes.filter((s) => !scopes.includes(s));
+if (dropped.length && !flags.force) {
+  const union = [...scopes, ...dropped].join(' ');
+  fail(
+    `${pretty(outPath)} was authorized with scopes this run would not request:\n` +
+      `  ${dropped.join(' ')}\n` +
+      'LinkedIn invalidates your earlier tokens for this app when you authorize it again ' +
+      'with a different set of scopes, so anything still using them would stop working, ' +
+      'and the new credential would lack those scopes. NOTHING WAS CHANGED.\n' +
+      `To keep them, pass the whole list:  --scopes "${union}"\n` +
+      'To drop them on purpose, add --force.',
+  );
+}
+if (dropped.length) {
+  process.stderr.write(
+    `linkedin-setup: --force: dropping ${dropped.join(' ')}. ` +
+      'Your earlier tokens for this app will stop working once you approve.\n',
+  );
+}
+
 let wantedOrg;
 if (typeof flags.organization === 'string') {
   const m = /^(?:urn:li:organization:)?(\d+)$/.exec(flags.organization.trim());
@@ -398,6 +453,28 @@ async function exchangeAndWrite(code) {
   };
 
   mkdirSync(dirname(outPath), { recursive: true });
+  let backup;
+  let previous;
+  try {
+    previous = readFileSync(outPath);
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+  if (previous) {
+    // e.g. credentials.json.bak-2026-01-31T14-05-09Z: UTC, no colons, so the
+    // name is valid on every file system.
+    const stamp = new Date()
+      .toISOString()
+      .replace(/\.\d+Z$/, 'Z')
+      .replace(/:/g, '-');
+    backup = `${outPath}.bak-${stamp}`;
+    writeFileSync(backup, previous, { mode: 0o600, flag: 'wx' });
+    try {
+      chmodSync(backup, 0o600);
+    } catch {
+      // best-effort
+    }
+  }
   writeFileSync(outPath, `${JSON.stringify(cred, null, 2)}\n`, { mode: 0o600 });
   try {
     chmodSync(outPath, 0o600);
@@ -415,7 +492,12 @@ async function exchangeAndWrite(code) {
       (missing.length
         ? `\nWARNING: LinkedIn did not grant: ${missing.join(' ')}. Some tools will fail.\n`
         : '') +
-      `\nWrote ${pretty(outPath)} (chmod 600). No token or secret was printed.\n\n` +
+      `\nWrote ${pretty(outPath)} (chmod 600). No token or secret was printed.\n` +
+      (backup
+        ? `The previous credential is in ${pretty(backup)} (chmod 600). Delete it once ` +
+          'the new one works: it holds tokens and the Client Secret too.\n'
+        : '') +
+      '\n' +
       'NEXT STEPS:\n' +
       '  1. Restart your assistant and ask for linkedin_whoami: it should name the Page above.\n' +
       '  2. Keep the credential file private. Anyone holding it can publish as your Page.\n',
