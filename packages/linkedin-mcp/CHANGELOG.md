@@ -9,7 +9,8 @@ All notable changes to `@pappcorn/linkedin-mcp`. This project follows
 
 - **The setup script no longer drops scopes in silence.** LinkedIn invalidates
   a member's earlier tokens for an app when they authorize it again with a
-  different set of scopes. If the credential at the output path has scopes the
+  different set of scopes. If the credential at the output path, from the same
+  app, has scopes the
   new run would not request (for example, it was authorized with extra scopes
   through `--scopes`, and the setup is run again with the defaults), the script
   now names them, prints the `--scopes` list that keeps them, and exits before

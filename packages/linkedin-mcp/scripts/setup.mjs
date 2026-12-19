@@ -30,13 +30,7 @@
 
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname } from 'node:path';
 
@@ -173,17 +167,20 @@ const scopes =
 // Scopes the existing credential has and this run would not request. LinkedIn
 // invalidates a member's earlier tokens when they authorize again with a
 // different scope set, so dropping one silently breaks whatever else relies on
-// those tokens. Only scope names are read from the file and printed.
+// those tokens. The invalidation is per app, so a credential from another
+// app (another client_id) is not guarded. Only scope names are printed.
 function existingScopes(path) {
-  if (!existsSync(path)) return [];
+  let cred;
   try {
-    const cred = JSON.parse(readFileSync(path, 'utf8'));
-    return typeof cred.scope === 'string'
-      ? cred.scope.split(/[\s,]+/).filter(Boolean)
-      : [];
+    cred = JSON.parse(readFileSync(path, 'utf8'));
   } catch {
-    return [];
+    return []; // no file, or not one we can read: nothing to compare
   }
+  if (typeof cred.client_id === 'string' && cred.client_id !== clientId)
+    return [];
+  return typeof cred.scope === 'string'
+    ? cred.scope.split(/[\s,]+/).filter(Boolean)
+    : [];
 }
 const previousScopes = existingScopes(outPath);
 const dropped = previousScopes.filter((s) => !scopes.includes(s));
@@ -457,7 +454,13 @@ async function exchangeAndWrite(code) {
 
   mkdirSync(dirname(outPath), { recursive: true });
   let backup;
-  if (existsSync(outPath)) {
+  let previous;
+  try {
+    previous = readFileSync(outPath);
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+  if (previous) {
     // e.g. credentials.json.bak-2026-01-31T14-05-09Z: UTC, no colons, so the
     // name is valid on every file system.
     const stamp = new Date()
@@ -465,7 +468,7 @@ async function exchangeAndWrite(code) {
       .replace(/\.\d+Z$/, 'Z')
       .replace(/:/g, '-');
     backup = `${outPath}.bak-${stamp}`;
-    writeFileSync(backup, readFileSync(outPath), { mode: 0o600, flag: 'wx' });
+    writeFileSync(backup, previous, { mode: 0o600, flag: 'wx' });
     try {
       chmodSync(backup, 0o600);
     } catch {
@@ -492,7 +495,7 @@ async function exchangeAndWrite(code) {
       `\nWrote ${pretty(outPath)} (chmod 600). No token or secret was printed.\n` +
       (backup
         ? `The previous credential is in ${pretty(backup)} (chmod 600). Delete it once ` +
-          'the new one works: it holds tokens too.\n'
+          'the new one works: it holds tokens and the Client Secret too.\n'
         : '') +
       '\n' +
       'NEXT STEPS:\n' +

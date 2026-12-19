@@ -284,7 +284,7 @@ Add `--force` to drop them on purpose.
 
 Before it replaces a credential, the script copies it to
 `credentials.json.bak-<UTC time>` (chmod 600) in the same folder. Delete the
-copy once the new credential works: it holds tokens too.
+copy once the new credential works: it holds tokens and the Client Secret too.
 
 ## Tokens
 

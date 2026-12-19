@@ -340,6 +340,7 @@ describe('the credential file', () => {
 describe('re-authorizing with fewer scopes', () => {
   const EXTRA = ['r_member_postAnalytics', 'r_member_profileAnalytics'];
   const wider = JSON.stringify({
+    client_id: 'test-client',
     access_token: 'old-access-token',
     refresh_token: 'old-refresh-token',
     scope: [...FIVE, ...EXTRA].join(','),
@@ -360,7 +361,7 @@ describe('re-authorizing with fewer scopes', () => {
       /--scopes "w_organization_social .*r_member_profileAnalytics"/,
     );
     assert.match(output, /--force/);
-    assert.doesNotMatch(output, /linkedin\.com\/oauth/);
+    assert.equal(output.includes('linkedin.com/oauth'), false);
     assert.doesNotMatch(output, /old-access-token|old-refresh-token/);
     assert.equal(readFileSync(out, 'utf8'), wider);
     assert.deepEqual(backups(files.dir, 'wider.json'), []);
@@ -404,6 +405,17 @@ describe('re-authorizing with fewer scopes', () => {
     assert.equal(statSync(full).mode & 0o777, 0o600);
     assert.match(output, /previous credential is in/);
     assert.doesNotMatch(output, /old-access-token|fake-access-token/);
+  });
+
+  it('does not guard a credential from another app', async () => {
+    const out = path('other-app.json');
+    writeFileSync(
+      out,
+      JSON.stringify({ ...JSON.parse(wider), client_id: 'another-app' }),
+    );
+    const { code, output } = await runSetup({}, out);
+    assert.equal(code, 0);
+    assert.doesNotMatch(output, /dropping|would not request/);
   });
 
   it('makes no copy when there was no credential', async () => {

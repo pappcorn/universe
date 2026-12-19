@@ -157,7 +157,8 @@ npx -y -p @pappcorn/linkedin-mcp pappcorn-linkedin-setup \
 A credential you already have is replaced only when the whole flow succeeds. A
 failed or abandoned run leaves it as it was. When it is replaced, the old one is
 first copied to `credentials.json.bak-<UTC time>` (chmod 600) next to it. Delete
-that copy once the new credential works, because it holds tokens too.
+that copy once the new credential works, because it holds tokens and the Client
+Secret too.
 
 ### Authorizing with more scopes
 
@@ -183,7 +184,8 @@ credential without the extra scopes and stop every other tool that was using
 the old tokens.
 
 The setup script checks this for you. Before it shows the consent URL, it reads
-the scopes of the credential it would replace. If the new run would drop any,
+the scopes of the credential it would replace (when it is from the same app).
+If the new run would drop any,
 it names them, prints the `--scopes` list that keeps them, and exits without
 changing anything. Pass `--force` only when you mean to drop them.
 
