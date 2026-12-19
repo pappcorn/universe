@@ -4,7 +4,13 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -108,6 +114,40 @@ async function runSetup(
 }
 
 const path = (name: string) => join(files.dir, name);
+
+/** Run the script when it is expected to stop before asking for consent. */
+async function runRefused(
+  out: string,
+  args: string[] = [],
+): Promise<{ code: number | null; output: string }> {
+  const port = await freePort();
+  const child = spawn(
+    process.execPath,
+    [
+      SCRIPT,
+      '--client-id',
+      'test-client',
+      '--port',
+      String(port),
+      '--out',
+      out,
+      ...args,
+    ],
+    {
+      env: {
+        PATH: process.env.PATH,
+        LINKEDIN_CLIENT_SECRET: 'fake-client-secret',
+      },
+      // A script that wrongly goes on to wait for consent is killed, not awaited.
+      timeout: 10_000,
+    },
+  );
+  let output = '';
+  child.stdout.on('data', (d) => (output += d));
+  child.stderr.on('data', (d) => (output += d));
+  const code = await new Promise<number | null>((ok) => child.on('exit', ok));
+  return { code, output };
+}
 
 describe('what the setup requests', () => {
   it('asks for the five scopes, %20-separated, and waits 15 minutes', async () => {
@@ -294,5 +334,82 @@ describe('the credential file', () => {
     const out = path('never.json');
     await runSetup({ tokenStatus: 400 }, out);
     assert.equal(existsSync(out), false);
+  });
+});
+
+describe('re-authorizing with fewer scopes', () => {
+  const EXTRA = ['r_member_postAnalytics', 'r_member_profileAnalytics'];
+  const wider = JSON.stringify({
+    access_token: 'old-access-token',
+    refresh_token: 'old-refresh-token',
+    scope: [...FIVE, ...EXTRA].join(','),
+    organization: 'urn:li:organization:42',
+  });
+  const backups = (dir: string, base: string) =>
+    readdirSync(dir).filter((f) => f.startsWith(`${base}.bak-`));
+
+  it('stops before consent, names the scopes it would drop, and changes nothing', async () => {
+    const out = path('wider.json');
+    writeFileSync(out, wider);
+    const { code, output } = await runRefused(out);
+    assert.equal(code, 1);
+    assert.match(output, /r_member_postAnalytics r_member_profileAnalytics/);
+    assert.match(output, /NOTHING WAS CHANGED/);
+    assert.match(
+      output,
+      /--scopes "w_organization_social .*r_member_profileAnalytics"/,
+    );
+    assert.match(output, /--force/);
+    assert.doesNotMatch(output, /linkedin\.com\/oauth/);
+    assert.doesNotMatch(output, /old-access-token|old-refresh-token/);
+    assert.equal(readFileSync(out, 'utf8'), wider);
+    assert.deepEqual(backups(files.dir, 'wider.json'), []);
+  });
+
+  it('goes ahead with --force, and says what it drops', async () => {
+    const out = path('forced.json');
+    writeFileSync(out, wider);
+    const { code, output } = await runSetup({}, out, ['--force']);
+    assert.equal(code, 0);
+    assert.match(output, /--force: dropping r_member_postAnalytics/);
+    assert.equal(JSON.parse(readFileSync(out, 'utf8')).scope, FIVE.join(','));
+  });
+
+  it('does not warn when the new list keeps every scope', async () => {
+    const out = path('superset.json');
+    writeFileSync(out, wider);
+    const all = [...FIVE, ...EXTRA];
+    const { code, output, authUrl } = await runSetup(
+      { grantedScope: all.join(',') },
+      out,
+      ['--scopes', all.join(' ')],
+    );
+    assert.equal(code, 0);
+    assert.doesNotMatch(output, /dropping|would not request/);
+    assert.deepEqual(authUrl.searchParams.get('scope')?.split(' '), all);
+  });
+
+  it('keeps a chmod 600 copy of the credential it replaces', async () => {
+    const out = path('backed-up.json');
+    writeFileSync(out, wider, { mode: 0o644 });
+    const { code, output } = await runSetup({}, out, ['--force']);
+    assert.equal(code, 0);
+    const [copy] = backups(files.dir, 'backed-up.json');
+    assert.match(
+      copy,
+      /^backed-up\.json\.bak-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z$/,
+    );
+    const full = join(files.dir, copy);
+    assert.equal(readFileSync(full, 'utf8'), wider);
+    assert.equal(statSync(full).mode & 0o777, 0o600);
+    assert.match(output, /previous credential is in/);
+    assert.doesNotMatch(output, /old-access-token|fake-access-token/);
+  });
+
+  it('makes no copy when there was no credential', async () => {
+    const out = path('fresh.json');
+    const { code } = await runSetup({}, out);
+    assert.equal(code, 0);
+    assert.deepEqual(backups(files.dir, 'fresh.json'), []);
   });
 });

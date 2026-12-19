@@ -116,7 +116,9 @@ should see these five, which the setup script requests:
 - `rw_organization_admin`: find the Pages you administer, read analytics, and
   look up the organizations a post or comment mentions.
 
-If the names differ, note them for `--scopes`.
+If the names differ, note them for `--scopes`. The same flag is how you
+request scopes beyond these five: see
+[Authorizing with more scopes](#authorizing-with-more-scopes).
 
 ## Step 5 — Keep the Client Secret in a file
 
@@ -153,7 +155,37 @@ npx -y -p @pappcorn/linkedin-mcp pappcorn-linkedin-setup \
    tells you when your tokens expire. No token or secret is printed.
 
 A credential you already have is replaced only when the whole flow succeeds. A
-failed or abandoned run leaves it as it was.
+failed or abandoned run leaves it as it was. When it is replaced, the old one is
+first copied to `credentials.json.bak-<UTC time>` (chmod 600) next to it. Delete
+that copy once the new credential works, because it holds tokens too.
+
+### Authorizing with more scopes
+
+If you want the same credential to carry scopes beyond the five, for instance
+because another tool of yours reads it, pass the **whole** list to `--scopes`,
+the five plus the extra ones, space-separated:
+
+```bash
+npx -y -p @pappcorn/linkedin-mcp pappcorn-linkedin-setup \
+  --client-id <your-client-id> \
+  --client-secret-file ~/.config/pappcorn/linkedin-mcp/client_secret \
+  --scopes "w_organization_social r_organization_social w_organization_social_feed r_organization_social_feed rw_organization_admin <extra-scope> <extra-scope>"
+```
+
+The extra scopes must appear in your app's **Auth** tab, which lists the
+scopes of the products LinkedIn granted it. Otherwise LinkedIn rejects the
+request as an invalid scope.
+
+**Pass that same full list every time you run Step 6 again.** LinkedIn
+invalidates your earlier tokens for an app when you authorize it again with a
+different set of scopes. A run with the default five would leave the new
+credential without the extra scopes and stop every other tool that was using
+the old tokens.
+
+The setup script checks this for you. Before it shows the consent URL, it reads
+the scopes of the credential it would replace. If the new run would drop any,
+it names them, prints the `--scopes` list that keeps them, and exits without
+changing anything. Pass `--force` only when you mean to drop them.
 
 ### Approving on another device
 
@@ -253,6 +285,7 @@ so record carefully.
 | Reading comments answers `HTTP 403`                                                            | The credential was authorized without `r_organization_social_feed`. Re-run Step 6 with the default scopes.                                                                                                                                                                                |
 | A tool answers `HTTP 403`                                                                      | Missing scope, or the authorizing account lost its admin role. Re-run the setup as a current Page admin.                                                                                                                                                                                  |
 | The browser cannot connect to `localhost`                                                      | You approved on another device. See [Approving on another device](#approving-on-another-device).                                                                                                                                                                                          |
+| `was authorized with scopes this run would not request`                                        | Your credential has scopes beyond the ones requested, and authorizing again without them would invalidate the tokens that use them. Re-run with the `--scopes "…"` list the message prints, or add `--force` to drop them on purpose. Nothing was changed.                                |
 | `you administer 2 Pages`                                                                       | Nothing was saved. Re-run with `--organization <id>`, using an id from the list, and authorize again.                                                                                                                                                                                     |
 | A tool answers `HTTP 426`                                                                      | LinkedIn sunset the API version the connector sends. Update the connector, or set `LINKEDIN_API_VERSION` to a current `YYYYMM`.                                                                                                                                                           |
 | A tool answers `HTTP 429`                                                                      | Development-tier call budget used up for now. Wait and retry later.                                                                                                                                                                                                                       |
@@ -267,11 +300,11 @@ so record carefully.
 Everything this connector keeps on your machine sits under one parent, one
 subfolder per connector, so there is one place to look:
 
-| Folder                                  | What it holds                                                 |
-| --------------------------------------- | ------------------------------------------------------------- |
-| `~/.config/pappcorn/linkedin-mcp/`      | The credential, and the Client Secret file if you made one    |
-| `~/.cache/pappcorn/linkedin-mcp/`       | Renewed access tokens                                         |
-| `~/.local/state/pappcorn/linkedin-mcp/` | The log of what was published. Keep it if you want the record |
+| Folder                                  | What it holds                                                   |
+| --------------------------------------- | --------------------------------------------------------------- |
+| `~/.config/pappcorn/linkedin-mcp/`      | The credential, its `.bak-…` copies, and the Client Secret file |
+| `~/.cache/pappcorn/linkedin-mcp/`       | Renewed access tokens                                           |
+| `~/.local/state/pappcorn/linkedin-mcp/` | The log of what was published. Keep it if you want the record   |
 
 Stopping a machine and revoking access are two different things:
 
