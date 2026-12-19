@@ -71,9 +71,9 @@ Toma unos 15 minutos.
 **Paso 1. La carpeta.**
 
 1. Crea una carpeta llamada, por ejemplo, **Finanzas**. Si quieres compartirla con alguien de tu
-   hogar, ponla en iCloud Drive (o en otro servicio que sincronice) y, en un Mac, apaga
-   **Optimizar almacenamiento del Mac** en los ajustes de iCloud Drive, para que los archivos estén
-   siempre en el disco.
+   hogar, ponla en iCloud Drive (o en otro servicio que sincronice) y, en un Mac, apaga **Optimizar
+   almacenamiento del Mac** en los ajustes de iCloud Drive, para que los archivos estén siempre en
+   el disco.
 2. Descarga los archivos del kit desde la carpeta [`kit/`](kit) de este paquete: los dos archivos de
    `kit/instrucciones/` y `kit/plantillas/como-vamos.html`. En GitHub, cada archivo tiene un botón
    para descargarlo.
@@ -109,14 +109,16 @@ guía, busca una opción parecida en la barra lateral o en Ajustes.
   el tablero.
 - **En el chat normal o en el celular:** para preguntas rápidas. Ahí el agente **no ve la carpeta**,
   solo lo que subiste al Proyecto como conocimiento. Después de cada revisión, sube el
-  `resumen-vigente.md` nuevo de cada agente al conocimiento de su Proyecto, reemplazando el anterior.
-  El agente te lo recuerda.
+  `resumen-vigente.md` nuevo de cada agente al conocimiento de su Proyecto, reemplazando el
+  anterior. El agente te lo recuerda.
 - **Una vez al mes:** baja el extracto de Interactive Brokers en CSV (Indexandro te explica cómo),
   guárdalo donde te diga y escribe en Cowork **revisión del mes**.
 - **Cuando haya versión nueva:** la primera línea de cada archivo de `instrucciones/` dice su
-  versión. Si el agente te avisa que sus instrucciones están viejas, reemplaza el archivo en tu
-  carpeta, copia todo y pégalo de nuevo en las instrucciones del Proyecto. No se pierde nada: la
-  memoria está en la carpeta.
+  versión. En Cowork, el agente la compara con la publicada en GitHub y te avisa si la tuya está
+  vieja. Si no puede abrir la página, mira tú de vez en cuando la carpeta
+  [`kit/instrucciones/`](kit/instrucciones). Para actualizar, descarga el archivo nuevo, reemplaza
+  el de tu carpeta, copia todo y pégalo de nuevo en las instrucciones del Proyecto. No se pierde
+  nada: la memoria está en la carpeta.
 
 ## Tres reglas de seguridad
 
@@ -164,9 +166,10 @@ npx nx run finanzas-usa:test    # or: node --test packages/finanzas-usa/test/*.t
 ```
 
 **Versioning.** The first line of each agent body is `<!-- versión: X.Y.Z -->`, equal to
-`plugin.json`. In a Project, that line is how the agent notices its pasted instructions are older
-than the file in the person's folder. A user-visible change bumps the version in the two agents,
-`plugin.json` and the root `marketplace.json`; the test enforces all four.
+`plugin.json`. In a Project, the agent compares that line with the published `plugin.json` on `main`
+and with the file in the person's folder, and warns when the pasted copy is older. A user-visible
+change bumps the version in the two agents, `plugin.json` and the root `marketplace.json`; the test
+enforces all four.
 
 House rules, enforced by the test where a test can: Spanish (neutral LATAM, _tú_ by default), no em
 dashes, no personal data or secrets, no `Bash` in an advisor's tools, and the doctrine that must

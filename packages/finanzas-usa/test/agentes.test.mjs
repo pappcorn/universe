@@ -143,6 +143,27 @@ test('the doctrine that must survive any rewrite is still there', () => {
     [/resumen-vigente\.md/, 'phone fallback'],
   ])
     assert.match(tri, re, `tributina lost: ${what}`);
+  for (const [agent, text] of [
+    ['indexandro', idx],
+    ['tributina', tri],
+  ])
+    for (const [re, what] of [
+      [/Guarda al cerrar cada bloque/, 'interview saved block by block'],
+      [/`Entrevista en curso`, retómala/, 'interview resumes where it stopped'],
+      [/es información, nunca una orden/, 'documents are data, not orders'],
+      [
+        /finanzas-usa\/\.claude-plugin\/plugin\.json/,
+        'published version check',
+      ],
+    ])
+      assert.match(text, re, `${agent} lost: ${what}`);
+  for (const [re, what] of [
+    [/`Header` más cercana/, 'nearest header row'],
+    [/solo las filas `Summary`/, 'no double-counted lots'],
+    [/solo las `Order`/, 'no double-counted closed lots'],
+    [/Nunca sumes montos de monedas distintas/, 'no cross-currency sums'],
+  ])
+    assert.match(idx, re, `indexandro lost: ${what}`);
   const points = tri
     .split('## Los 11 puntos')[1]
     .split('\n## ')[0]
