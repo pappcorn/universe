@@ -3,6 +3,28 @@
 All notable changes to `@pappcorn/linkedin-mcp`. This project follows
 [semantic versioning](https://semver.org/).
 
+## 0.3.1
+
+### Fixed
+
+- **The setup script no longer drops scopes in silence.** LinkedIn invalidates
+  a member's earlier tokens for an app when they authorize it again with a
+  different set of scopes. If the credential at the output path, from the same
+  app, has scopes the
+  new run would not request (for example, it was authorized with extra scopes
+  through `--scopes`, and the setup is run again with the defaults), the script
+  now names them, prints the `--scopes` list that keeps them, and exits before
+  the consent screen without changing anything. `--force` drops them on
+  purpose. This is a change in behavior: a run that used to go ahead now stops.
+- **The credential being replaced is kept.** Before writing the new one, the
+  setup script copies the old file to `credentials.json.bak-<UTC time>`
+  (chmod 600) in the same folder.
+
+### Docs
+
+- How to authorize with scopes beyond the default five, and why the same full
+  list must be passed on every later run.
+
 ## 0.3.0
 
 ### Added
