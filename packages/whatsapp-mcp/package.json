@@ -1,6 +1,6 @@
 {
   "name": "@pappcorn/whatsapp-mcp",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "MCP server for WhatsApp — send messages and approved templates from your own number via Meta's official WhatsApp Cloud API.",
   "license": "MIT",
   "repository": {
@@ -26,7 +26,8 @@
   "files": [
     "dist",
     "server",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.lib.json && npm run bundle",
@@ -35,8 +36,8 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.1",
-    "zod": "^4.6.5"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
   },
   "engines": {
     "node": ">=20"
