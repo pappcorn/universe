@@ -101,8 +101,6 @@ Notes:
 - Bump the lockfile entry by editing its `version` field, not by regenerating
   the lockfile. A regenerated lockfile drags in unrelated churn that depends on
   the npm version used to write it.
-- `whatsapp-mcp` has no `CHANGELOG.md` yet. When you cut its next release, start
-  one in the same format as the other connectors.
 - Touch only your product's own line in `marketplace.json`. Other open PRs edit
   neighboring lines; a reformat of the whole file conflicts with all of them.
 - Patch for fixes and dependency rebuilds, minor for new tools or new
@@ -333,11 +331,10 @@ CODEOWNERS would request one anyway.
 - **Source:** `packages/whatsapp-mcp/src`. No setup script: credentials come
   from Meta's developer console. No tests yet.
 - **Ships:** plugin runs the committed `server/mcp.cjs`; npm ships `dist/`,
-  `server/` and README. npm bins: `whatsapp-mcp`, `pappcorn-whatsapp-mcp`
-  (server), `pappcorn-whatsapp` (CLI).
+  `server/`, README and CHANGELOG. npm bins: `whatsapp-mcp`,
+  `pappcorn-whatsapp-mcp` (server), `pappcorn-whatsapp` (CLI).
 - **Version lockstep:** `package.json`, `.claude-plugin/plugin.json`, its
-  `marketplace.json` line, its `package-lock.json` entry. No CHANGELOG yet;
-  start one at the next release.
+  `marketplace.json` line, its `package-lock.json` entry, `CHANGELOG.md`.
 - **Release tag:** `whatsapp-mcp@<version>`.
 - **Setup guide:** [setup-meta-whatsapp.md](setup-meta-whatsapp.md), plus
   [install.md](install.md). Update it when the `userConfig` prompts change, when

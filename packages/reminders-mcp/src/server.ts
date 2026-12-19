@@ -6,7 +6,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerTools } from './tools';
 
 /** Kept in lockstep with package.json by test/manifest.test.ts. */
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
 
 export function buildServer(): McpServer {
   const server = new McpServer({ name: 'reminders', version: VERSION });

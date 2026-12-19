@@ -1,6 +1,6 @@
 {
   "name": "@pappcorn/x-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "MCP server for X — publish posts AS YOUR OWN X ACCOUNT through X's official API v2 (OAuth 2.0, pay-per-use), every post previewed and confirmed, and read the account's recent posts. Uses your own X app.",
   "license": "MIT",
   "repository": {
@@ -40,8 +40,8 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.1",
-    "zod": "^4.6.5"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
   },
   "engines": {
     "node": ">=20"

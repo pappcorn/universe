@@ -3,6 +3,14 @@
 All notable changes to `@pappcorn/linkedin-mcp`. This project follows
 [semantic versioning](https://semver.org/).
 
+## 0.3.2
+
+### Security
+
+- **Dependencies updated to their patched releases.** The bundled server now
+  carries zod 4.6.7, fast-uri 3.1.9 and MCP SDK 1.32.2. The tools are
+  unchanged.
+
 ## 0.3.1
 
 ### Fixed
