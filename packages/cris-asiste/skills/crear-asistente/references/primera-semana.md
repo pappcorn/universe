@@ -23,4 +23,4 @@ Una lista corta para que el asistente se vuelva tuyo. Marca lo que vayas haciend
 **Día 6 a 7**
 
 - [ ] Pídele la revisión semanal: qué avanzó, qué se quedó pegado.
-- [ ] Decide si necesitas un especialista nuevo o una skill para algo que repetiste. Cris te ayuda con `/crear-agente` y `/crear-skill`.
+- [ ] Decide si necesitas un especialista nuevo o una skill para algo que repetiste. Para eso están `/crear-agente` y `/crear-skill`, del mismo kit.

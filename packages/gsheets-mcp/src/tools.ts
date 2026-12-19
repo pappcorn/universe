@@ -152,7 +152,7 @@ export function registerTools(server: McpServer): void {
     'sheet_whoami',
     {
       description:
-        'Verify the credential: returns the Google account that granted the token — the account ' +
+        'Verify the credential: returns the Google account (or service account) it acts as — the account ' +
         "whose access this connector has, and the identity that will appear in a spreadsheet's " +
         'edit history. Never prints any credential field. Use this before any write session so ' +
         'the human knows who is about to edit.',
@@ -165,6 +165,7 @@ export function registerTools(server: McpServer): void {
           [
             `account: ${who.email}`,
             ...(who.displayName ? [`name:    ${who.displayName}`] : []),
+            `type:    ${who.kind === 'service_account' ? 'service account' : 'Google account (OAuth)'}`,
             '',
             "Edits made through this connector are attributed to that account in Google's " +
               'revision history.',
@@ -746,7 +747,8 @@ export function registerTools(server: McpServer): void {
           .string()
           .optional()
           .describe(
-            "Drive folder id to put it in. Default: the account's My Drive root.",
+            'Drive folder id to put it in. Default: the same folder as the original. A service ' +
+              'account can only create files inside a shared drive.',
           ),
       },
     },

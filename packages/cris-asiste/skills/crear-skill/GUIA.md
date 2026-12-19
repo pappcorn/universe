@@ -20,24 +20,24 @@ una receta que tu Claude sigue sin que se la expliques de nuevo.
 3. Haz clic en **+** y elige **Upload a skill**. [CAPTURA 3]
 4. Selecciona `crear-skill.zip` y verifica que queda **activada**. [CAPTURA 4]
 
-## Parte 2. Cuéntale a Cris tu tarea
+## Parte 2. Cuéntale tu tarea a la guía del kit
 
 1. Abre un chat nuevo y escribe: **"Quiero crear una skill"**. [CAPTURA 5]
-2. Cris te pregunta, una por una: qué tarea repites, qué te da quien la hace, qué pasos sigues, cómo
+2. La guía te pregunta, una por una: qué tarea repites, qué te da quien la hace, qué pasos sigues, cómo
    se ve el resultado bien hecho y cómo lo pedirías tú con tus palabras. Responde como si le
    hablaras a un compañero.
 3. Si tienes un ejemplo de algo que te quedó bien, pégalo. Vale más que cualquier explicación.
 
 ## Parte 3. Revisa el borrador
 
-1. Cris te muestra la skill por partes. Lee la **descripción** con atención: es la frase que hace que
+1. La guía te muestra la skill por partes. Lee la **descripción** con atención: es la frase que hace que
    Claude use tu skill sola. Debe incluir las palabras que tú usas de verdad.
 2. Corrige lo que no suene a ti. Es tu receta.
-3. Cris prueba la skill con un caso tuyo. Si el resultado no se parece a lo que querías, dilo y se ajusta.
+3. La guía prueba la skill con un caso tuyo. Si el resultado no se parece a lo que querías, dilo y se ajusta.
 
 ## Parte 4. Instálala
 
-1. Cris te entrega un archivo `.zip` con tu skill. Descárgalo. Si no puede crear el archivo, te
+1. La guía te entrega un archivo `.zip` con tu skill. Descárgalo. Si no puede crear el archivo, te
    guía para hacerlo: clic derecho sobre la **carpeta** de la skill y "Comprimir" (Mac) o "Enviar a, Carpeta
    comprimida" (Windows). [CAPTURA 6]
 2. En **Customize**, **Skills**, haz clic en **+**, **Upload a skill**, y selecciona tu `.zip`. [CAPTURA 7]
@@ -46,13 +46,13 @@ una receta que tu Claude sigue sin que se la expliques de nuevo.
 ## Parte 5. La prueba que importa
 
 Abre un chat nuevo y pide la tarea con tus palabras de siempre, **sin nombrar la skill**. Si Claude
-la usa, quedó. Si no, vuelve con Cris y dile qué frase usaste: casi siempre se arregla con la
+la usa, quedó. Si no, vuelve con la guía y dile qué frase usaste: casi siempre se arregla con la
 descripción.
 
 ## Si usas Claude Code
 
 Instala el plugin una sola vez (`/plugin marketplace add pappcorn/universe` y luego `/plugin install cris-asiste@pappcorn-plugins`).
-Después pídele a Cris "quiero crear una skill": guarda la skill en `.claude/skills/<nombre>/` de tu proyecto (o en `~/.claude/skills/` para todos
+Después pídele a Claude "quiero crear una skill": guarda la skill en `.claude/skills/<nombre>/` de tu proyecto (o en `~/.claude/skills/` para todos
 tus proyectos). Abre una sesión nueva para que aparezca.
 
 ## Cuidados

@@ -16,8 +16,8 @@
 </div>
 
 **PappCorn Universe is `pappcorn-plugins`, PappCorn's plugin catalog for
-Claude.** Connectors for your email, your spreadsheets and your WhatsApp that
-run on your own credentials, skill packs that help you configure your AI for
+Claude.** Connectors for your email, your spreadsheets, your WhatsApp, your
+company's LinkedIn Page, your X account and your Apple Reminders that run on your own credentials, skill packs that help you configure your AI for
 your own work, and a licensed product team of agents. Everything except the
 product team is free and MIT, and you can read every line before you trust it.
 
@@ -64,6 +64,18 @@ Meta's official WhatsApp Cloud API.
 </td>
 <td width="50%" valign="top">
 
+### 📣 [linkedin-mcp](packages/linkedin-mcp)
+
+![Free · MIT](https://img.shields.io/badge/free-MIT-00d9ff?style=flat-square&labelColor=161519) **Connector**
+
+Publish to your company's LinkedIn Page, and read and answer its comments, as
+the Page, through LinkedIn's official API. Needs your own approved app.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 ### 🌿 [best-practices-git](packages/best-practices-git)
 
 ![Free · MIT](https://img.shields.io/badge/free-MIT-00d9ff?style=flat-square&labelColor=161519) **Skill pack**
@@ -72,8 +84,6 @@ How a team that works with agents commits (`/commit`), opens pull requests
 (`/git-pr`) and runs parallel branches (`/worktree`).
 
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 
 ### 🧭 [cris-asiste](packages/cris-asiste)
@@ -84,6 +94,8 @@ Configure your own AI: build a focused agent, teach Claude a task, set up a
 personal assistant. Also available [as kits for the Claude chat](#cris-asiste-kits-for-the-claude-chat).
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 ### 🏭 product-team
@@ -92,6 +104,39 @@ personal assistant. Also available [as kits for the Claude chat](#cris-asiste-ki
 
 PappCorn's six-agent [INSPIRED](https://www.svpg.com/books/inspired-how-to-create-tech-products-customers-love-2nd-edition/)
 product team plus its dev-loop skills. [Request access](mailto:cris@pappcorn.com).
+
+</td>
+<td width="50%" valign="top">
+
+### ⏰ [reminders-mcp](packages/reminders-mcp)
+
+![Free · MIT](https://img.shields.io/badge/free-MIT-00d9ff?style=flat-square&labelColor=161519) **Connector** · macOS
+
+Read, create, complete and update your Apple Reminders, on your Mac, with no
+account or token. One-click install for Claude Desktop and Cowork.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### ▶️ [youtube-mcp](packages/youtube-mcp)
+
+![Free · MIT](https://img.shields.io/badge/free-MIT-00d9ff?style=flat-square&labelColor=161519) **Connector** · nothing to set up
+
+Paste a YouTube link and read its transcript from the video's captions, to
+summarize or ask about it. Read-only, no account. One-click install for
+Claude Desktop and Cowork.
+
+</td>
+<td width="50%" valign="top">
+
+### 𝕏 [x-mcp](packages/x-mcp)
+
+![Free · MIT](https://img.shields.io/badge/free-MIT-00d9ff?style=flat-square&labelColor=161519) **Connector**
+
+Publish posts on X as your own account, through X's official API. Each preview
+shows X's own length count and what the post costs before you confirm.
 
 </td>
 </tr>
@@ -114,8 +159,12 @@ propose; they never trade or file. Also usable [as Claude Projects](packages/fin
 </table>
 
 **Connectors** are open source and bring-your-own-credentials. Each one runs
-as a local process on your machine, signs in with your own Google or Meta
-credentials, and talks straight to Google or Meta with no server in between.
+as a local process on your machine, signs in with your own Google, Meta,
+LinkedIn or X credentials, and talks straight to that vendor with no server in
+between. The Apple Reminders connector needs no credential at all: it talks to
+the Reminders app on your own Mac, and macOS asks you once for permission.
+The YouTube transcripts connector needs none either: it reads the public
+captions of a video, from your machine, and signs in to nothing.
 They are standard MCP servers, so they work in any MCP client, not only Claude.
 
 **Skill packs** need no credentials and no server: they are skills that encode
@@ -145,6 +194,10 @@ which is expected, not broken. To request access to `product-team`, write to
 /plugin install gmail-mcp@pappcorn-plugins
 /plugin install gsheets-mcp@pappcorn-plugins
 /plugin install whatsapp-mcp@pappcorn-plugins
+/plugin install linkedin-mcp@pappcorn-plugins
+/plugin install x-mcp@pappcorn-plugins
+/plugin install reminders-mcp@pappcorn-plugins
+/plugin install youtube-mcp@pappcorn-plugins
 /plugin install best-practices-git@pappcorn-plugins
 /plugin install cris-asiste@pappcorn-plugins
 /plugin install finanzas-usa@pappcorn-plugins
@@ -159,12 +212,24 @@ first:
 | ✉️ Gmail         | [Connect your own Gmail account](docs/setup-google-cloud.md) · [screenshot walkthrough](docs/how-to-gmail.md) | ~15 min |                                               |
 | 📊 Google Sheets | [Connect your own Google Sheets account](docs/setup-google-sheets.md)                                         | ~10 min | Its own APIs and token, separate from Gmail's |
 | 💬 WhatsApp      | [Connect your own WhatsApp number](docs/setup-meta-whatsapp.md)                                               |         | Free test number, no line to buy              |
+| 📣 LinkedIn      | [Connect your organization's LinkedIn Page](docs/setup-linkedin.md)                                           | ~15 min | Registered company and LinkedIn's approval    |
+| 𝕏 X              | [Connect your X account](docs/setup-x.md)                                                                     | ~15 min | Pay-per-use credits on your own X app         |
+| ⏰ Reminders     | [Connect Apple Reminders](docs/setup-apple-reminders.md)                                                      | ~2 min  | macOS only. No account: one permission click  |
+| ▶️ YouTube       | [Install the YouTube transcripts connector](docs/setup-youtube.md)                                            | ~1 min  | No account, no key: nothing to set up         |
 
 The skill and agent packs need none of that. `best-practices-git` drives the
 `git` and `gh` already on your machine, `cris-asiste` only writes the files you
 agree to, where you agree to, and `finanzas-usa` works from the statements you
 download yourself. Prefer wiring it by hand, or not using plugins at all?
 See [install.md](docs/install.md).
+
+### Claude Desktop and Cowork
+
+The Apple Reminders and YouTube transcripts connectors also come as one-click
+extensions that need nothing else installed: download
+[`reminders-mcp.mcpb`](https://pappcorn.github.io/universe/extensions/reminders-mcp.mcpb)
+or [`youtube-mcp.mcpb`](https://pappcorn.github.io/universe/extensions/youtube-mcp.mcpb)
+and double-click it. See [install.md](docs/install.md#claude-desktop-and-cowork--one-click-extension-mcpb).
 
 ### Not on Claude?
 

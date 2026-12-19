@@ -11,11 +11,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { registerTools } from './tools';
+import { VERSION } from './version';
 
 async function main(): Promise<void> {
   const server = new McpServer({
     name: 'gsheets',
-    version: '0.1.0',
+    version: VERSION,
   });
 
   registerTools(server);

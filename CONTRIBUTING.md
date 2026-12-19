@@ -40,7 +40,8 @@ Every PR runs four checks: **CI** (`nx affected` lint/test/build),
 **`claude-review`** — an automated code review (workflow "Claude Code Review")
 that posts a `## Findings` comment and fails the check while any 🔴 Important
 finding remains — plus **CodeQL** and a **secret scan** on the diff. 🟡 Nit and
-🟣 Pre-existing review findings never block.
+🟣 Pre-existing review findings never block. What the reviewer looks for is in
+[REVIEW.md](REVIEW.md), read from the base branch.
 
 To clear a red review, fix the 🔴 findings and push (the gate re-runs on every
 push and only grades the current diff), or reply on the PR mentioning `@claude`
@@ -75,6 +76,17 @@ either always waits for a human who did not write it. On those paths Cris may
 still leave a review, but it is explicitly **non-binding**: GitHub keeps
 waiting for the real owner.
 
+Cris shows up on GitHub under two names. **@cris-pappcorn** is a user account,
+and it is the only one that approves: a GitHub App cannot be a code owner.
+**`cris-de-pappcorn[bot]`** is a GitHub App the agent writes through when it
+works from a maintainer's machine. It comments, pushes, and opens PRs with
+one-hour tokens scoped to this one repository, so no long-lived personal
+access token is involved. The long-lived secret is the App's private key, which
+mints those tokens; it stays on the maintainer's machine and is the one thing to
+protect. The approver treats both names as Cris: a PR opened by the
+App is Cris's own PR, and a `ready-to-merge` label applied by the App does not
+count as a human's.
+
 Where Cris does approve, it arms GitHub's **native auto-merge**, which waits
 for every branch protection rather than overriding any. Cris never merges
 directly and never uses an admin bypass.
@@ -97,7 +109,7 @@ things we will not merge:
 3. **No hardcoded account, tenant, number, or ID.** Everything comes from
    configuration. Someone else's setup must never be baked into the source.
 4. **Outward-facing actions confirm first.** Sending an email or a WhatsApp
-   message reaches a real person and can cost money. Tools that do this state it
+   message, or publishing a post, reaches real people and can cost money. Tools that do this state it
    plainly in their description so the model asks before acting.
 5. **Destructive operations stay out.** The Gmail connector labels and archives;
    it does not delete. If you need deletion, fork it.

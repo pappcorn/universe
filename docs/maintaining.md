@@ -13,19 +13,27 @@ below exists to keep what is committed equal to what we think we shipped.
 
 ## The catalog at a glance
 
-| Product              | Kind                   | Source                                                          | Plugin install runs        | npm                                                    |
-| -------------------- | ---------------------- | --------------------------------------------------------------- | -------------------------- | ------------------------------------------------------ |
-| `gmail-mcp`          | Connector (MCP server) | [`packages/gmail-mcp`](../packages/gmail-mcp)                   | committed `server/mcp.cjs` | [`@pappcorn/gmail-mcp`][npm-gmail], built at tag       |
-| `gsheets-mcp`        | Connector (MCP server) | [`packages/gsheets-mcp`](../packages/gsheets-mcp)               | committed `server/mcp.cjs` | [`@pappcorn/gsheets-mcp`][npm-gsheets], built at tag   |
-| `whatsapp-mcp`       | Connector (MCP server) | [`packages/whatsapp-mcp`](../packages/whatsapp-mcp)             | committed `server/mcp.cjs` | [`@pappcorn/whatsapp-mcp`][npm-whatsapp], built at tag |
-| `best-practices-git` | Skill pack             | [`packages/best-practices-git`](../packages/best-practices-git) | the skills, as committed   | not published                                          |
-| `cris-asiste`        | Skill pack             | [`packages/cris-asiste`](../packages/cris-asiste)               | the skills, as committed   | not published                                          |
-| `finanzas-usa`       | Agent pack             | [`packages/finanzas-usa`](../packages/finanzas-usa)             | the agents, as committed   | not published                                          |
-| `product-team`       | Licensed plugin        | a private repository                                            | that repository            | not published                                          |
+| Product              | Kind                   | Source                                                          | Plugin install runs        | npm                                                      |
+| -------------------- | ---------------------- | --------------------------------------------------------------- | -------------------------- | -------------------------------------------------------- |
+| `gmail-mcp`          | Connector (MCP server) | [`packages/gmail-mcp`](../packages/gmail-mcp)                   | committed `server/mcp.cjs` | [`@pappcorn/gmail-mcp`][npm-gmail], built at tag         |
+| `gsheets-mcp`        | Connector (MCP server) | [`packages/gsheets-mcp`](../packages/gsheets-mcp)               | committed `server/mcp.cjs` | [`@pappcorn/gsheets-mcp`][npm-gsheets], built at tag     |
+| `whatsapp-mcp`       | Connector (MCP server) | [`packages/whatsapp-mcp`](../packages/whatsapp-mcp)             | committed `server/mcp.cjs` | [`@pappcorn/whatsapp-mcp`][npm-whatsapp], built at tag   |
+| `linkedin-mcp`       | Connector (MCP server) | [`packages/linkedin-mcp`](../packages/linkedin-mcp)             | committed `server/mcp.cjs` | [`@pappcorn/linkedin-mcp`][npm-linkedin], built at tag   |
+| `x-mcp`              | Connector (MCP server) | [`packages/x-mcp`](../packages/x-mcp)                           | committed `server/mcp.cjs` | [`@pappcorn/x-mcp`][npm-x], built at tag                 |
+| `reminders-mcp`      | Connector (MCP server) | [`packages/reminders-mcp`](../packages/reminders-mcp)           | committed `server/mcp.cjs` | [`@pappcorn/reminders-mcp`][npm-reminders], built at tag |
+| `youtube-mcp`        | Connector (MCP server) | [`packages/youtube-mcp`](../packages/youtube-mcp)               | committed `server/mcp.cjs` | [`@pappcorn/youtube-mcp`][npm-youtube], built at tag     |
+| `best-practices-git` | Skill pack             | [`packages/best-practices-git`](../packages/best-practices-git) | the skills, as committed   | not published                                            |
+| `cris-asiste`        | Skill pack             | [`packages/cris-asiste`](../packages/cris-asiste)               | the skills, as committed   | not published                                            |
+| `finanzas-usa`       | Agent pack             | [`packages/finanzas-usa`](../packages/finanzas-usa)             | the agents, as committed   | not published                                            |
+| `product-team`       | Licensed plugin        | a private repository                                            | that repository            | not published                                            |
 
 [npm-gmail]: https://www.npmjs.com/package/@pappcorn/gmail-mcp
 [npm-gsheets]: https://www.npmjs.com/package/@pappcorn/gsheets-mcp
 [npm-whatsapp]: https://www.npmjs.com/package/@pappcorn/whatsapp-mcp
+[npm-linkedin]: https://www.npmjs.com/package/@pappcorn/linkedin-mcp
+[npm-x]: https://www.npmjs.com/package/@pappcorn/x-mcp
+[npm-reminders]: https://www.npmjs.com/package/@pappcorn/reminders-mcp
+[npm-youtube]: https://www.npmjs.com/package/@pappcorn/youtube-mcp
 
 Every product is listed in
 [`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json). Its
@@ -58,6 +66,19 @@ commits it. That gap is the most expensive mistake in this repo's history (see
 Skill packs have one channel: the plugin install reads their `skills/` folders
 directly. Nothing is built.
 
+A connector can add a third channel, the **Claude Desktop extension**
+(`.mcpb`), by keeping a manifest at `packages/<name>/mcpb/manifest.json`. The
+archive is the manifest plus the same committed `server/mcp.cjs`, packed by
+[`scripts/build-mcpb.mjs`](../scripts/build-mcpb.mjs) (zero dependencies,
+byte-reproducible). Claude Desktop runs it on the host with its built-in
+Node.js, so it is the path for Claude Desktop and Cowork users who have no
+Node installed, and the only one that reaches a local app from Cowork without
+setup. It ships two ways: [`pages.yml`](../.github/workflows/pages.yml) rebuilds
+`https://pappcorn.github.io/universe/extensions/<name>.mcpb` from `main` (the
+stable link guides point at), and [`release.yml`](../.github/workflows/release.yml)
+attaches `<name>-<version>.mcpb` to a GitHub Release for each tag. Today:
+`reminders-mcp` and `youtube-mcp`.
+
 ### Version lockstep
 
 A user-visible change to a product bumps its version everywhere it is declared,
@@ -70,6 +91,7 @@ in the same PR:
 | its own `version` line in `marketplace.json` |    yes     |     yes     |  yes, by hand  |
 | its workspace entry in `package-lock.json`   |    yes     |   (none)    |   (not here)   |
 | `packages/<name>/CHANGELOG.md`               |    yes     | if present  |   (not here)   |
+| `packages/<name>/mcpb/manifest.json`         | if present |   (none)    |   (not here)   |
 
 Notes:
 
@@ -79,8 +101,8 @@ Notes:
 - Bump the lockfile entry by editing its `version` field, not by regenerating
   the lockfile. A regenerated lockfile drags in unrelated churn that depends on
   the npm version used to write it.
-- Only `gmail-mcp` has a `CHANGELOG.md` today. When you cut the next release of
-  `gsheets-mcp` or `whatsapp-mcp`, start one in the same format.
+- `whatsapp-mcp` has no `CHANGELOG.md` yet. When you cut its next release, start
+  one in the same format as the other connectors.
 - Touch only your product's own line in `marketplace.json`. Other open PRs edit
   neighboring lines; a reformat of the whole file conflicts with all of them.
 - Patch for fixes and dependency rebuilds, minor for new tools or new
@@ -145,12 +167,14 @@ differences cannot trip it.
    git push origin gsheets-mcp@0.1.2
    ```
 
-3. [`release.yml`](../.github/workflows/release.yml) takes it from there. It
+3. [`release.yml`](../.github/workflows/release.yml) takes it from there.
+   For a connector with an `mcpb/manifest.json`, a second job then creates
+   the GitHub Release for the tag with `<name>-<version>.mcpb` attached. It
    refuses to publish if the tag's version disagrees with `package.json`, or if
    the tagged commit is not on `main`. It runs `npm ci`, builds and tests the
-   whole workspace, then `npm publish --provenance`. It needs either the
-   `NPM_TOKEN` repository secret or npm trusted publishing configured for this
-   repo.
+   whole workspace, then `npm publish --provenance`. It authenticates with
+   [npm trusted publishing](#npm-trusted-publishing), which each package needs
+   configured on npmjs.com before its tag can publish.
 4. Check the result: `npm view @pappcorn/<name> version` shows the new version,
    and the npm page shows the provenance badge. The registry can take a minute
    or two to list a fresh version, so a stale answer right after a green run is
@@ -162,10 +186,62 @@ Tag the same commit that carries the bump, so npm and the plugin ship the same
 code under the same number. Never retag a published version; bump and release
 again instead.
 
+A tag runs `release.yml` as it was at the tagged commit. Re-running the release
+of an old tag therefore uses the old workflow, and a fix to the workflow only
+reaches a package through a new version and a new tag.
+
 **Skill packs** have no `package.json`, so `release.yml` does not apply and
 there is no tag. Step 1 is the whole release.
 
 **`product-team`** releases from its own repository. See its section below.
+
+### npm trusted publishing
+
+`release.yml` holds no npm token. npm trusts this repository and that one
+workflow file, and each run exchanges its GitHub identity (OIDC) for a
+short-lived token. npm's reference is
+[Trusted publishing for npm packages](https://docs.npmjs.com/trusted-publishers/).
+
+**The trust is configured per package, not per scope or per repository.** A
+package that doesn't have it yet cannot be published by a tag: the run fails at
+the Publish step with `ENEEDAUTH`. On npmjs.com, as a maintainer of the package,
+open the package → **Settings** → **Trusted publishing**, choose **GitHub
+Actions**, and fill in exactly this (every field is case-sensitive):
+
+| Field                | Value                                                    |
+| -------------------- | -------------------------------------------------------- |
+| Organization or user | `pappcorn`                                               |
+| Repository           | `universe`                                               |
+| Workflow filename    | `release.yml` (the filename only, no path)               |
+| Environment name     | leave empty                                              |
+| Allowed actions      | allow `npm publish` (direct publishing, not just staged) |
+
+What to know before you do it:
+
+- **The first publish has a deadline.** npm does not check the fields when you
+  save. A new configuration must complete one successful publish within 2 days,
+  or it expires and has to be deleted and created again. Configure it when the
+  release is ready to tag, not before.
+- **A saved configuration can't be edited.** Delete it and create a new one.
+- **Don't rename `release.yml`.** The filename is part of the trust, for every
+  package.
+- `repository.url` in the package's `package.json` must match this repository.
+- It needs Node 22.14.0 and npm 11.5.1 or later. The workflow checks both before
+  it installs anything.
+
+**A brand-new package** can't start this way: the trusted publisher is set in
+the settings of a package that already exists on npm. Its first version goes out
+by hand, from a maintainer's own npm login with 2FA:
+
+1. From a clean checkout of the merged commit, run `npm ci --legacy-peer-deps`
+   and `npx nx run-many -t build test`.
+2. In `packages/<name>`, run `npm publish --access public`. Scoped packages are
+   private by default, hence the flag. This version has no provenance, because
+   no CI run built it.
+3. Don't push a tag for that version: `release.yml` would try to publish it
+   again and fail.
+4. Configure the trusted publisher just before the next version, and release
+   that one with a tag like any other.
 
 ### Review
 
@@ -176,6 +252,14 @@ on the two connectors that hold the most sensitive credentials (`gmail-mcp`,
 PR, and where the agent maintainer may and may not sign, is spelled out in
 [CONTRIBUTING → Who can approve](../CONTRIBUTING.md#who-can-approve). Two files
 are humans-only: `.github/workflows/cris-approve.yml` and `.github/CODEOWNERS`.
+
+The agent maintainer has two GitHub identities. `@cris-pappcorn` approves, from
+Actions, with the `CRIS_APPROVE_PAT` secret. Everything the agent writes from a
+maintainer's machine (comments, pushes, PRs) goes out as the GitHub App
+`cris-de-pappcorn[bot]`, with a one-hour installation token scoped to this repo
+and minted on demand. No personal access token for the agent lives on a
+maintainer's machine. `cris-approve.yml` counts both logins as Cris, so an
+App-authored PR always needs a human code owner.
 
 Every PR opens with an assignee and a named human reviewer, even though
 CODEOWNERS would request one anyway.
@@ -222,11 +306,11 @@ CODEOWNERS would request one anyway.
   `scripts/mint-token.mjs` (bin `pappcorn-gsheets-setup`). Tests:
   `packages/gsheets-mcp/test`. There is no CLI.
 - **Ships:** plugin runs the committed `server/mcp.cjs`; npm ships `dist/`,
-  `server/`, `scripts/` and README. npm bins: `gsheets-mcp`,
+  `server/`, `scripts/`, README and CHANGELOG. npm bins: `gsheets-mcp`,
   `pappcorn-gsheets-mcp` (server), `pappcorn-gsheets-setup`.
-- **Version lockstep:** `package.json`, `.claude-plugin/plugin.json`, its
-  `marketplace.json` line, its `package-lock.json` entry. No CHANGELOG yet;
-  start one at the next release.
+- **Version lockstep:** `package.json`, `.claude-plugin/plugin.json`, `VERSION`
+  in `src/version.ts`, its `marketplace.json` line, its `package-lock.json`
+  entry, `CHANGELOG.md`. `test/version.test.ts` fails if any of them disagree.
 - **Release tag:** `gsheets-mcp@<version>`.
 - **Setup guide:** [setup-google-sheets.md](setup-google-sheets.md); the
   package [README → Setup](../packages/gsheets-mcp/README.md#setup) stays the
@@ -268,6 +352,141 @@ CODEOWNERS would request one anyway.
      `whatsapp_whoami`. Only test a send against a number you own.
 - **Specific risk:** a send reaches a real person and can cost money. Send
   tools must keep saying they confirm first.
+
+### linkedin-mcp
+
+- **Source:** `packages/linkedin-mcp/src`. Setup script: `scripts/setup.mjs`
+  (bin `pappcorn-linkedin-setup`). Tests: `packages/linkedin-mcp/test`, all
+  against a mocked LinkedIn. The CLI is read-only on purpose.
+- **Ships:** plugin runs the committed `server/mcp.cjs`; npm ships `dist/`,
+  `server/`, `scripts/`, README and CHANGELOG. npm bins: `linkedin-mcp`,
+  `pappcorn-linkedin-mcp` (server), `pappcorn-linkedin` (CLI),
+  `pappcorn-linkedin-setup`.
+- **Version lockstep:** `package.json`, `.claude-plugin/plugin.json`, its
+  `marketplace.json` line, its `package-lock.json` entry, `CHANGELOG.md`.
+- **Release tag:** `linkedin-mcp@<version>`.
+- **Setup guide:** [setup-linkedin.md](setup-linkedin.md), plus
+  [install.md](install.md). Update it when the setup script's flags, the
+  redirect URL, the scopes or the `userConfig` prompts change, or when LinkedIn
+  moves a developer-portal screen or changes the Development and Standard tier
+  terms.
+- **API version:** the connector pins `LinkedIn-Version` (`DEFAULT_API_VERSION`
+  in `src/config.ts`, mirrored in `scripts/setup.mjs`). LinkedIn sunsets
+  versions roughly a year after release and answers 426 afterwards. Bump it,
+  check the endpoints in `src/core.ts` against the docs, and release, at least
+  twice a year.
+- **Verify end to end:**
+  1. From npm, in an empty directory:
+     `npx -y -p @pappcorn/linkedin-mcp@<version> pappcorn-linkedin-setup --help`.
+  2. From a clone: `npm run linkedin -w @pappcorn/linkedin-mcp -- whoami` names
+     your Page and the token expiry.
+  3. As a plugin: update, new session, `/mcp` connected, ask for
+     `linkedin_whoami`, then `linkedin_post` without confirming: check the
+     preview. Only confirm a post you are willing to leave up on a Page you
+     own; the connector cannot delete it.
+- **Specific risk:** it publishes as a company, in public, and cannot take it
+  back. Both publish tools must keep their preview-then-confirm flow, and the
+  gate tests (`test/gate.test.ts`, `test/publish.test.ts`) must stay green.
+
+### x-mcp
+
+- **Source:** `packages/x-mcp/src`. Setup script: `scripts/setup.mjs` (bin
+  `pappcorn-x-setup`). Tests: `packages/x-mcp/test`, all against a mocked X;
+  the setup test runs the real script against a fake X on loopback. The CLI is
+  read-only on purpose, plus a free local `count`.
+- **Ships:** plugin runs the committed `server/mcp.cjs`; npm ships `dist/`,
+  `server/`, `scripts/`, README and CHANGELOG. npm bins: `x-mcp`,
+  `pappcorn-x-mcp` (server), `pappcorn-x` (CLI), `pappcorn-x-setup`.
+- **Version lockstep:** `package.json`, `.claude-plugin/plugin.json`, its
+  `marketplace.json` line, its `package-lock.json` entry, `CHANGELOG.md`, and
+  the version in `src/server.ts`.
+- **Release tag:** `x-mcp@<version>`.
+- **Setup guide:** [setup-x.md](setup-x.md), plus [install.md](install.md).
+  Update it when the setup script's flags, the callback URL, the scopes or the
+  `userConfig` prompts change, or when X moves a console screen.
+- **Prices and rules X changes on its own:** the prices in `src/text.ts`
+  (`PRICE_USD`, `PRICES_CHECKED`) come from docs.x.com's pricing page, which X
+  has changed twice in 2026; the length rules come from its counting-characters
+  page. Check both, and X's changelog, at least twice a year. OAuth 1.0a is
+  retired on 2027-03-31; this connector never used it.
+- **Verify end to end:**
+  1. From npm, in an empty directory:
+     `npx -y -p @pappcorn/x-mcp@<version> pappcorn-x-setup --help`.
+  2. From a clone: `npm run x -w @pappcorn/x-mcp -- whoami` names the account
+     (X bills about US$0.01).
+  3. As a plugin: update, new session, `/mcp` connected, ask for `x_whoami`,
+     then `x_post` without confirming: check the preview. Only confirm a post
+     you are willing to leave up and pay for; the connector cannot delete it.
+- **Specific risk:** it publishes in public, as the account, and every post is
+  billed. `x_post` must keep its preview-then-confirm flow, the account guard
+  must keep refusing a credential for another handle, and the gate and token
+  tests (`test/gate.test.ts`, `test/publish.test.ts`, `test/config.test.ts`)
+  must stay green. A lost refresh token chain means running the setup again,
+  not a broken connector.
+
+### reminders-mcp
+
+- **Source:** `packages/reminders-mcp/src` (TypeScript); the JXA script that
+  runs inside Reminders is the fixed string in `src/jxa.ts`. No setup script
+  and no credential: macOS's Automation permission is the gate. Tests:
+  `packages/reminders-mcp/test`, all against a fake `osascript`. The CLI is
+  read-only.
+- **Ships:** plugin runs the committed `server/mcp.cjs`; npm ships `dist/`,
+  `server/`, README and CHANGELOG (bins `reminders-mcp`,
+  `pappcorn-reminders-mcp`, `pappcorn-reminders`); the `.mcpb` packs
+  `mcpb/manifest.json` with the same bundle. macOS only.
+- **Version lockstep:** `package.json`, `.claude-plugin/plugin.json`,
+  `mcpb/manifest.json`, `VERSION` in `src/server.ts`, its `marketplace.json`
+  line, its `package-lock.json` entry, `CHANGELOG.md`.
+  `test/manifest.test.ts` fails if any of them disagree.
+- **Release tag:** `reminders-mcp@<version>`. Also attaches the `.mcpb`.
+- **Setup guide:** [setup-apple-reminders.md](setup-apple-reminders.md).
+  Update it when Claude Desktop moves the Extensions screen, or macOS changes
+  the wording of the Automation prompt.
+- **Verify end to end** (on a Mac, against a list you create for the purpose
+  and delete afterwards; never against someone's real lists):
+  1. From a clone: `npm run reminders -w @pappcorn/reminders-mcp -- whoami`.
+  2. As a plugin in Claude Code: install, `/mcp` connected, create, list,
+     update and complete a reminder in the scratch list.
+  3. As an extension: `npm run mcpb -w @pappcorn/reminders-mcp`, double-click
+     the file in `mcpb/dist/`, install, and repeat in a Cowork session.
+- **Specific risk:** it writes to a personal database that syncs to every
+  device of that person. No tool may delete, and `update_reminder` must keep
+  its `destructiveHint`. Reminders' scripting has sharp edges (an
+  application-level `reminders.byId` can hang for minutes; dates cannot be
+  cleared; due and remind-me dates are one value); they are documented at the
+  top of `src/jxa.ts`. Re-check them on each major macOS release.
+
+### youtube-mcp
+
+- **Source:** `packages/youtube-mcp/src`. No credential and no setup script.
+  Tests: `packages/youtube-mcp/test`, all against a fake YouTube. The CLI is
+  read-only, like the tools.
+- **Ships:** plugin runs the committed `server/mcp.cjs`; npm ships `dist/`,
+  `server/`, README and CHANGELOG (bins `youtube-mcp`, `pappcorn-youtube-mcp`,
+  `pappcorn-youtube`); the `.mcpb` packs `mcpb/manifest.json` with the same
+  bundle.
+- **Version lockstep:** `package.json`, `.claude-plugin/plugin.json`,
+  `mcpb/manifest.json`, `VERSION` in `src/server.ts`, its `marketplace.json`
+  line, its `package-lock.json` entry, `CHANGELOG.md`.
+  `test/manifest.test.ts` fails if any of them disagree.
+- **Release tag:** `youtube-mcp@<version>`. Also attaches the `.mcpb`.
+- **Setup guide:** [setup-youtube.md](setup-youtube.md). Update it when Claude
+  Desktop moves the Extensions screen or the tool list changes.
+- **Verify end to end:**
+  1. From a clone: `npm run youtube -w @pappcorn/youtube-mcp -- transcript <link>`
+     on one video with uploaded captions and one with only auto-generated
+     ones, in two languages.
+  2. As a plugin in Claude Code: install, `/mcp` shows
+     `plugin:youtube-mcp:youtube` connected, paste a link.
+  3. As an extension: `npm run mcpb -w @pappcorn/youtube-mcp`, double-click
+     the file in `mcpb/dist/`, install, and paste a link in a chat and in a
+     Cowork task.
+- **Specific risk:** it depends on how YouTube serves captions, which is not a
+  published API and changes without notice. When it breaks, the symptom is an
+  empty caption file or a `LOGIN_REQUIRED` on public videos. Fix it by
+  following what the YouTube app does, never by working around a check: the
+  connector keeps one client identity, no retries and no evasion.
 
 ### best-practices-git
 
