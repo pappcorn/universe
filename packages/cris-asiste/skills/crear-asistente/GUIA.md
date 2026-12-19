@@ -29,7 +29,7 @@ curl -fsSL https://claude.ai/install.sh | bash
 ```
 
 En Windows PowerShell: `irm https://claude.ai/install.ps1 | iex`. Después abre una terminal nueva,
-entra a tu carpeta y escribe `claude`. Si necesitas ayuda para abrir una terminal, pídesela a Cris.
+entra a tu carpeta y escribe `claude`. Si necesitas ayuda para abrir una terminal, pídesela a Cris Coach en pappcorn.ai.
 Fuente: documentación oficial de Claude Code. Si el comando falla, avísanos antes de insistir.
 
 ## Parte 2. Instala la skill y elige tu camino
@@ -41,29 +41,29 @@ Fuente: documentación oficial de Claude Code. Si el comando falla, avísanos an
    **Upload a skill**. (Necesitas tener activada la opción **Code execution
    and file creation** en Ajustes, Capacidades.) [CAPTURA 3]
 2. En Claude Code, escribe: **"Quiero crear mi propio asistente"**. [CAPTURA 4]
-3. Cris te pregunta cuál camino prefieres.
+3. La guía del kit te pregunta cuál camino prefieres.
 
 ### Camino 1. "Lo armamos con el script"
 
-Cris te explica el comando y lo corre por ti, o te dice exactamente qué pegar. Si prefieres no tocar la
-terminal, Cris lo corre por ti cuando le des permiso, o eliges el camino 2. Después abres esa carpeta en Claude Code y escribes **"empezar"**. Tu asistente te hará una
+La guía del kit te explica el comando y lo corre por ti, o te dice exactamente qué pegar. Si prefieres no tocar la
+terminal, la guía lo corre por ti cuando le des permiso, o eliges el camino 2. Después abres esa carpeta en Claude Code y escribes **"empezar"**. Tu asistente te hará una
 entrevista de unos 15 minutos y se configurará solo. [CAPTURA 5: primera entrevista]
 
 ### Camino 2. "Lo armo yo, paso a paso"
 
-Cris te hace la entrevista ahora, de a una pregunta. Son cuatro bloques:
+La guía del kit te hace la entrevista ahora, de a una pregunta. Son cuatro bloques:
 
 1. **Personalidad.** Cómo se llama tu asistente y cómo te habla.
 2. **Metas.** Qué haces y qué quieres lograr.
 3. **Foco.** Tus áreas y proyectos, qué ignorar y qué nunca debe hacer sin preguntarte.
 4. **Herramientas.** Qué usas: Notion, Obsidian, Slack, Gmail, Calendario, Drive, WhatsApp.
 
-Con tus respuestas, Cris escribe los archivos de tu asistente, te muestra cada uno antes de
+Con tus respuestas, la guía escribe los archivos de tu asistente, te muestra cada uno antes de
 guardarlo y te pregunta si suena a ti. [CAPTURA 6: borrador de CLAUDE.md]
 
 ## Parte 3. Conecta lo que quieras (opcional, de a una)
 
-Cris te explica, para cada servicio: qué acceso concede y cómo quitarlo. Reglas de seguridad que no
+La guía del kit te explica, para cada servicio: qué acceso concede y cómo quitarlo. Reglas de seguridad que no
 cambian:
 
 - **Nunca pegues contraseñas, claves ni tokens en el chat** ni dentro de los archivos del asistente. Los servicios te piden iniciar sesión en el navegador.
@@ -100,14 +100,14 @@ Una lista corta para que el asistente se vuelva tuyo. Marca lo que vayas haciend
 **Día 6 a 7**
 
 - [ ] Pídele la revisión semanal: qué avanzó, qué se quedó pegado.
-- [ ] Decide si necesitas un especialista nuevo o una skill para algo que repetiste. Cris te ayuda con `/crear-agente` y `/crear-skill`.
+- [ ] Decide si necesitas un especialista nuevo o una skill para algo que repetiste. Para eso están `/crear-agente` y `/crear-skill`, del mismo kit.
 
 ## Si algo sale mal
 
 - **No aparece mi asistente nuevo:** cierra y abre Claude Code en la carpeta.
 - **Me pide permiso a cada rato:** dile a tu asistente cuál permiso te pidió y propón agregarlo a la lista permitida en `.claude/settings.json`; él te lo muestra antes.
 - **El script dice que la carpeta tiene contenido:** usa una carpeta nueva y vacía.
-- **Una conexión falló:** escribe `/mcp` para ver el estado y vuelve a autenticar. Si sigue, cuéntale a Cris.
+- **Una conexión falló:** escribe `/mcp` para ver el estado y vuelve a autenticar. Si sigue, pídele ayuda a Cris Coach en pappcorn.ai.
 
 ## Cuidados
 

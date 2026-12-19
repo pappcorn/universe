@@ -30,28 +30,28 @@ En Desktop no existen, así que el Proyecto cumple el mismo papel: entras a él 
 1. En la barra lateral, entra a **Projects** y haz clic en **+ New Project**. [CAPTURA 5: nuevo proyecto]
 2. Ponle un nombre que diga el trabajo, por ejemplo "Revisor de contratos". Guarda.
 
-## Parte 3. Deja que Cris te entreviste
+## Parte 3. Deja que la guía del kit te entreviste
 
 1. Dentro del Proyecto, abre un chat nuevo y escribe: **"Quiero crear un agente"**. [CAPTURA 6: primer mensaje]
-2. Cris te hará preguntas, una por una: qué tarea quieres quitarte, de dónde sale la información,
+2. La guía te hará preguntas, una por una: qué tarea quieres quitarte, de dónde sale la información,
    qué no debe hacer nunca, cómo quieres que te hable. Responde con tus palabras. Si no sabes algo, dilo y
-   Cris propone una opción.
-3. Al final Cris te muestra el borrador por partes. Léelo y corrige lo que no suene a ti.
+   la guía propone una opción.
+3. Al final la guía te muestra el borrador por partes. Léelo y corrige lo que no suene a ti.
 
 ## Parte 4. Pon el agente a trabajar
 
-Cris te entregará dos cosas.
+La guía te entregará dos cosas.
 
 1. **El texto de las instrucciones.** Copia el texto. En tu Proyecto haz clic en **Set project instructions**,
    pega el texto y guarda. [CAPTURA 7: instrucciones del proyecto]
 2. **Los archivos de conocimiento.** Si acordaron archivos (por ejemplo tu lista de clientes o tus reglas),
    súbelos en la sección de conocimiento del Proyecto con el botón **+**. [CAPTURA 8: conocimiento]
-3. Si tu agente recuerda cosas, crea el archivo `memoria.md` que Cris te indique y súbelo también.
+3. Si tu agente recuerda cosas, crea el archivo `memoria.md` que la guía te indique y súbelo también.
 
 ## Parte 5. Pruébalo
 
 1. Abre un chat nuevo **dentro del Proyecto** y pídele un caso real.
-2. Si la respuesta sale genérica o se equivoca, vuelve al chat de Cris y dile qué falló. Se ajusta
+2. Si la respuesta sale genérica o se equivoca, vuelve al chat de la guía y dile qué falló. Se ajusta
    en unos minutos. Es normal afinarlo dos o tres veces durante la primera semana.
 3. Cuando el agente te diga "Para tu memoria: ...", copia ese párrafo en `memoria.md`. Es así como
    aprende de ti: tú decides qué guarda.
@@ -59,7 +59,7 @@ Cris te entregará dos cosas.
 ## Si usas Claude Code
 
 Instala el plugin una sola vez (`/plugin marketplace add pappcorn/universe` y luego `/plugin install cris-asiste@pappcorn-plugins`)
-y pídele a Cris lo mismo ("quiero crear un agente"). La skill crea el archivo del agente en la carpeta
+y pídele a Claude lo mismo ("quiero crear un agente"). La skill crea el archivo del agente en la carpeta
 `.claude/agents/`, te propone una fila en tu `CLAUDE.md` y un archivo de memoria. Cuando termine,
 cierra y abre Claude Code para que el agente nuevo aparezca.
 

@@ -39,7 +39,7 @@ Comprime la carpeta, no su contenido. Al abrir el `.zip`, lo primero que debe ve
 
 ### Si Claude puede crear archivos en la conversación
 
-Con la creación de archivos activada, puedes pedirle a Cris que arme el `.zip` y te lo entregue para
+Con la creación de archivos activada, puedes pedirle a la guía del kit que arme el `.zip` y te lo entregue para
 descargar. Revisa igual que la carpeta quede en la raíz.
 
 ## Claude Code
