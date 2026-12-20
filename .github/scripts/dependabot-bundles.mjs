@@ -39,18 +39,23 @@ const git = (args, opts = {}) =>
   execFileSync('git', args, { maxBuffer: 64 * 1024 * 1024, ...opts });
 const gitText = (args, opts) => git(args, opts).toString('utf8').trim();
 
+const escapeRegExp = (text) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+
 /**
  * The next patch release of one connector. `read(path)` returns a file's text,
  * or null if it does not exist. Returns the edits without writing them, and
  * throws if any place that must carry the version does not.
  */
 export function bump(pkg, read, note) {
+  if (!/^[a-z0-9-]+$/.test(pkg))
+    throw new Error(`not a connector name: ${pkg}`);
   const dir = `packages/${pkg}`;
+  const dirRe = escapeRegExp(dir);
   const from = JSON.parse(read(`${dir}/package.json`)).version;
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(from);
   if (!m) throw new Error(`${pkg}: cannot patch-bump version ${from}`);
   const to = `${m[1]}.${m[2]}.${Number(m[3]) + 1}`;
-  const old = from.replaceAll('.', '\\.');
+  const old = escapeRegExp(from);
   const edits = new Map();
 
   const edit = (path, pattern, required = true) => {
@@ -71,11 +76,11 @@ export function bump(pkg, read, note) {
   edit(`${dir}/.claude-plugin/plugin.json`, `(\\n  "version": ")${old}(")`);
   edit(
     '.claude-plugin/marketplace.json',
-    `("source": "\\./${dir}",\\s*"version": ")${old}(")`,
+    `("source": "\\./${dirRe}",\\s*"version": ")${old}(")`,
   );
   edit(
     'package-lock.json',
-    `("${dir}": \\{\\s*"name": "[^"]+",\\s*"version": ")${old}(")`,
+    `("${dirRe}": \\{\\s*"name": "[^"]+",\\s*"version": ")${old}(")`,
   );
   if (read(`${dir}/mcpb/manifest.json`) !== null) {
     edit(`${dir}/mcpb/manifest.json`, `(\\n  "version": ")${old}(")`);

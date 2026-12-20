@@ -238,6 +238,12 @@ test('only an open Dependabot npm PR at the built commit qualifies', () => {
   );
 });
 
+test('bump takes a connector name, not a path or a pattern', () => {
+  for (const name of ['../a-mcp', 'a.mcp', '.*', '']) {
+    assert.throws(() => bump(name, () => null, 'x'), /not a connector name/);
+  }
+});
+
 // Fails when a connector declares its version in a way the bump cannot follow.
 test('every connector in this repo can be bumped', () => {
   const repo = new URL('../../', import.meta.url);

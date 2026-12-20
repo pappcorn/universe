@@ -158,8 +158,12 @@ lockstep place, and the checks run again on it. **You review and approve it**:
 the push dismisses any automatic approval, and merging releases the plugins. If
 auto-merge is already armed, your approval is what merges it.
 
-- If `main` changed the same connector in the meantime, the run fails and asks
-  for a rebase. Comment `@dependabot rebase`; the rebuild then runs again.
+- Your approval is the check on the dependency itself. CI proves the bundle
+  matches the lockfile, not that the new version is trustworthy, so look at what
+  was bumped and read its changelog.
+- If `main` changed a connector whose bundle would be committed, the run fails
+  and asks for a rebase. Comment `@dependabot rebase`; the rebuild then runs
+  again.
 - Use that comment, not **Update branch**. The rebuild only answers Dependabot's
   own pushes.
 - Dependabot may force-push over the rebuild commit (it carries
