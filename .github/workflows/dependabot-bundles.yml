@@ -1,0 +1,109 @@
+# Commit the rebuilt plugin bundles to Dependabot's npm PRs.
+#
+# Dependabot updates the lockfile but not the committed server/mcp.cjs that a
+# plugin install runs, so a bump of a bundled dependency fails the drift gate in
+# ci.yml. This finishes that PR: the rebuilt bundles plus the patch release of
+# every connector they belong to. It does not approve or merge anything.
+#
+# ── Two halves, and the line between them ──
+#   1. ci.yml installs and builds the PR. That runs third-party code, so it
+#      holds no secret and a read-only token. When the gate finds drift on a
+#      Dependabot PR, it uploads the rebuilt bundles as an artifact.
+#   2. This workflow holds a write token, so it never installs, builds, checks
+#      out or runs anything from the PR. It runs the script on `main`, which
+#      reads the PR and the artifact as data, accepts bundles of existing
+#      connectors and nothing else, and computes the version bumps itself.
+# Do not add a checkout of the PR, an install or a build here.
+#
+# ── Why the push uses CRIS_APPROVE_PAT ──
+# A push made with GITHUB_TOKEN leaves the required checks waiting for someone
+# to press "Approve workflows to run". With this token they run on their own.
+# `workflow_run` can read it even though Dependabot started the CI run.
+#
+# ── Who merges ──
+# A human. The push dismisses the approval dependabot-auto-merge.yml gave the
+# first commit, and that workflow only acts on Dependabot's own pushes. This is
+# what a bundled bump always needed, because merging it releases the plugins.
+#
+# The push is not Dependabot's, so it cannot start this workflow again.
+
+name: Dependabot bundles
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  commit:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # download the artifact
+      pull-requests: read
+    env:
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      BUNDLES_ZIP: ${{ github.workspace }}/../bundles.zip
+      PULLS_JSON: ${{ github.workspace }}/../pulls.json
+    steps:
+      # On `workflow_run` this is `main`, never the PR.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch the rebuilt bundles and the PR, as data
+        id: fetch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # No artifact means CI failed for another reason. Nothing to do.
+          artifact=$(gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts?name=plugin-bundles" \
+            --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | last | .id // empty')
+          if [ -z "$artifact" ]; then
+            echo "::notice::CI failed, but not because of the plugin bundles."
+            exit 0
+          fi
+          gh api "repos/$REPO/actions/artifacts/$artifact/zip" > "$BUNDLES_ZIP"
+          gh api --method GET "repos/$REPO/pulls" -f state=open \
+            -f head="${REPO%%/*}:$HEAD_BRANCH" > "$PULLS_JSON"
+          git fetch --no-tags origin "$HEAD_SHA"
+          echo "found=true" >> "$GITHUB_OUTPUT"
+
+      - name: Check them and build the commit
+        id: build
+        if: steps.fetch.outputs.found == 'true'
+        env:
+          GIT_AUTHOR_NAME: cris-pappcorn
+          GIT_AUTHOR_EMAIL: 306397738+cris-pappcorn@users.noreply.github.com
+          GIT_COMMITTER_NAME: cris-pappcorn
+          GIT_COMMITTER_EMAIL: 306397738+cris-pappcorn@users.noreply.github.com
+        run: node .github/scripts/dependabot-bundles.mjs commit
+
+      # The only step that sees the write token. The lease makes GitHub refuse
+      # the push if the branch is no longer at the commit CI built.
+      - name: Push it, if the PR has not moved
+        if: steps.build.outputs.commit != ''
+        env:
+          GH_TOKEN: ${{ secrets.CRIS_APPROVE_PAT }}
+          COMMIT: ${{ steps.build.outputs.commit }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::CRIS_APPROVE_PAT is not set, so the rebuilt bundles were not pushed."
+            exit 1
+          fi
+          git -c credential.helper= -c credential.helper='!gh auth git-credential' \
+            push --force-with-lease="refs/heads/$HEAD_BRANCH:$HEAD_SHA" \
+            "https://github.com/$REPO.git" "$COMMIT:refs/heads/$HEAD_BRANCH"

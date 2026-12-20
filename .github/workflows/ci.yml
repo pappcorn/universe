@@ -26,12 +26,13 @@ jobs:
       # - run: npx nx-cloud start-ci-run --distribute-on="3 linux-medium-js" --stop-agents-after="build"
 
       # Cache node_modules
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 20
           cache: 'npm'
 
       - run: npm ci --legacy-peer-deps
+      - run: node --test .github/scripts/dependabot-bundles.test.mjs
       - uses: nrwl/nx-set-shas@v5
 
       # Prepend any command with "nx-cloud record --" to record its logs to Nx Cloud
@@ -54,6 +55,7 @@ jobs:
         run: npx nx run-many -t bundle --skip-nx-cache
 
       - name: Check the committed plugin bundles are up to date
+        id: bundles
         run: |
           # A plugin whose .mcp.json launches server/mcp.cjs must have that file
           # committed. The diff below cannot see a bundle that was never built.
@@ -76,3 +78,27 @@ jobs:
             exit 1
           fi
           echo "Committed plugin bundles match a clean build."
+
+      # ── Dependabot PRs only ──
+      # Dependabot cannot rebuild a bundle, so build what the PR is missing: the
+      # next patch version of each connector that drifted, and its bundle again,
+      # because some servers carry their version inside. The job stays red, and
+      # dependabot-bundles.yml commits the result to the PR. This job runs
+      # third-party code, so it only uploads: it must never hold a write token.
+      - name: Build the next patch release of the drifted connectors
+        id: rebuild
+        if: >-
+          failure() && steps.bundles.outcome == 'failure' &&
+          github.event.pull_request.user.login == 'dependabot[bot]'
+        run: |
+          node .github/scripts/dependabot-bundles.mjs bump --drifted
+          npx nx run-many -t bundle --skip-nx-cache
+
+      - name: Hand the bundles to dependabot-bundles.yml
+        if: failure() && steps.rebuild.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-bundles
+          path: packages/*/server/mcp.cjs
+          if-no-files-found: error
+          retention-days: 5
