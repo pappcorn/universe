@@ -99,7 +99,16 @@ jobs:
           GH_TOKEN: ${{ secrets.CRIS_APPROVE_PAT }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          # Approve only the commit Dependabot pushed. A late or repeated run
+          # could otherwise approve the bundles dependabot-bundles.yml added on
+          # top, and merging those releases plugins: that takes a human.
+          if [ "$(gh pr view "$PR_URL" --json headRefOid --jq .headRefOid)" != "$HEAD_SHA" ]; then
+            echo "::notice::The PR moved on from $HEAD_SHA. Not approving."
+            exit 0
+          fi
+
           gh pr review "$PR_URL" --approve --body \
             "✅ Routine dependency bump (\`$UPDATE_TYPE\`), nothing under \`.github/\`. Approved and queued for auto-merge — GitHub merges it once every branch protection on \`main\` is satisfied."
 

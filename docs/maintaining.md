@@ -149,6 +149,33 @@ When it fails, run the three commands in
 patch version, push. The gate only compares bundles, so lockfile or npm-version
 differences cannot trip it.
 
+### Dependabot PRs
+
+When a Dependabot npm PR changes a bundled dependency, its first CI run fails the
+drift gate. A few minutes later `@cris-pappcorn` pushes one commit to the PR with
+the rebuilt bundles and the patch bump of each connector that changed, in every
+lockstep place, and the checks run again on it. **You review and approve it**:
+the push dismisses any automatic approval, and merging releases the plugins. If
+auto-merge is already armed, your approval is what merges it.
+
+- Your approval is the check on the dependency itself. CI proves the bundle
+  matches the lockfile, not that the new version is trustworthy, so look at what
+  was bumped and read its changelog.
+- If `main` changed a connector whose bundle would be committed, the run fails
+  and asks for a rebase. Comment `@dependabot rebase`; the rebuild then runs
+  again.
+- Use that comment, not **Update branch**. The rebuild only answers Dependabot's
+  own pushes.
+- Dependabot may force-push over the rebuild commit (it carries
+  `[dependabot skip]`). Your own commits don't carry it, so once you push one,
+  Dependabot stops rebasing and the rest is by hand.
+- Nothing pushed? Open the **Dependabot bundles** run in the Actions tab. If
+  lint, tests or the build failed first, the bump itself needs work and no
+  bundle is built.
+- To do it by hand, follow the rebuild rule above.
+  `node .github/scripts/dependabot-bundles.mjs bump <name>` makes the patch bump
+  everywhere the version lives; edit the CHANGELOG line it adds.
+
 ### Cutting a release
 
 **Connectors** (anything with a `package.json` under `packages/`):
@@ -585,14 +612,11 @@ the [drift gate](#the-drift-gate) makes it impossible to merge around.
 
 **Dependabot lockfile-only bumps.** This is how the stale bundles happened.
 Dependabot updates manifests and the lockfile, never the bundles, and its
-routine minor/patch group merges on its own once CI is green. With the drift
-gate, a Dependabot PR that changes a bundled dependency now fails CI and does
-not auto-merge. To land it, check out its branch, run the rebuild, commit the
-bundles and the patch bumps, and push. Once a human has pushed to it, the PR
-is no longer a pure Dependabot PR: it waits for a human approval, and
-Dependabot stops rebasing it. Dev-only bumps don't change the bundles and
-still merge on their own.
-An automated rebuild path for the bot lane is tracked in #89.
+routine minor/patch group merges on its own once CI is green. The drift gate
+stops that for a bump of a bundled dependency, and
+[`dependabot-bundles.yml`](../.github/workflows/dependabot-bundles.yml) then
+finishes the PR: see [Dependabot PRs](#dependabot-prs). Dev-only bumps don't
+change the bundles and still merge on their own.
 
 **A version that already merged is spent.** #81 put gmail-mcp 0.3.2 on `main`
 with the old bundle, and #86 then rebuilt that bundle without bumping. Plugin
@@ -626,7 +650,8 @@ Once a month, ideally the week after the monthly Dependabot run for GitHub
 Actions:
 
 - [ ] **Dependabot.** Drain the open PRs. Routine npm bumps merge on their own
-      when green; any that failed the drift gate need a rebuild (see above).
+      when green; the ones that rebuild a bundle wait for your approval (see
+      [Dependabot PRs](#dependabot-prs)).
       Decide on each pending major: merge, defer, or ignore it explicitly. The
       monthly GitHub Actions group always needs a human approval.
 - [ ] **Alerts.** Check the repository's Security tab: Dependabot alerts,
