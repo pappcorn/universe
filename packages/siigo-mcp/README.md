@@ -99,10 +99,10 @@ Siigo and settles it:
 
 ```bash
 # who and where: the plugin keeps the key in your keychain, and settling does not need it
-ID="--environment production --username <API user>"
-npx -y -p @pappcorn/siigo-mcp pappcorn-siigo ledger $ID                  # list attempts
-npx -y -p @pappcorn/siigo-mcp pappcorn-siigo ledger settle <attempt> --created <siigo-id> $ID
-npx -y -p @pappcorn/siigo-mcp pappcorn-siigo ledger settle <attempt> --not-created $ID
+siigo() { npx -y -p @pappcorn/siigo-mcp pappcorn-siigo "$@" --environment production --username '<API user>'; }
+siigo ledger                                        # list attempts
+siigo ledger settle <attempt> --created <siigo-id>
+siigo ledger settle <attempt> --not-created
 ```
 
 Only an attempt whose outcome is unknown can be settled. None of the MCP tools
@@ -112,7 +112,7 @@ your own approval.
 
 If a document the connector created is later annulled or deleted in Siigo
 Nube, its supplier number and reference stay blocked. To create it again,
-release it: `pappcorn-siigo ledger release <attempt> --deleted-in-siigo $ID`.
+release it: `siigo ledger release <attempt> --deleted-in-siigo`.
 
 ### What is checked before anything is sent
 
