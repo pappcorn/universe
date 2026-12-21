@@ -147,7 +147,11 @@ export function loadIdentity(overrides: {
     );
   const environment = parseEnvironment(
     overrides.environment ?? env('SIIGO_ENVIRONMENT') ?? file?.environment,
-    '--environment',
+    overrides.environment !== undefined
+      ? '--environment'
+      : env('SIIGO_ENVIRONMENT')
+        ? 'SIIGO_ENVIRONMENT'
+        : `"environment" in ${path}`,
   );
   checkEnvironment(environment, username);
   return {

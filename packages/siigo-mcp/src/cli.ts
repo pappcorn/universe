@@ -68,11 +68,11 @@ Commands:
   ledger [--environment E --username U]    This account's attempts in the local ledger
   ledger settle <attempt> --created <siigo-id> | --not-created
                                            [--environment E --username U]
+                                           Record what a person found in Siigo after a
+                                           write whose outcome was unknown
   ledger release <attempt> --deleted-in-siigo [--environment E --username U]
                                            Free a created document's keys after a person
                                            annulled or deleted it in Siigo Nube
-                                           Record what a person found in Siigo after a
-                                           write whose outcome was unknown
 
 Kinds: ${Object.keys(KINDS).join(', ')}
 Creating documents is MCP-only, behind a preview-and-confirm gate.
