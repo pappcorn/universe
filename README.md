@@ -17,7 +17,7 @@
 
 **PappCorn Universe is `pappcorn-plugins`, PappCorn's plugin catalog for
 Claude.** Connectors for your email, your spreadsheets, your WhatsApp, your
-company's LinkedIn Page, your X account and your Apple Reminders that run on your own credentials, skill packs that help you configure your AI for
+company's LinkedIn Page, your X account, your Siigo company and your Apple Reminders that run on your own credentials, skill packs that help you configure your AI for
 your own work, and a licensed product team of agents. Everything except the
 product team is free and MIT, and you can read every line before you trust it.
 
@@ -154,13 +154,22 @@ propose; they never trade or file. Also usable [as Claude Projects](packages/fin
 
 </td>
 <td width="50%" valign="top">
+
+### 🧾 [siigo-mcp](packages/siigo-mcp)
+
+![Free · MIT](https://img.shields.io/badge/free-MIT-00d9ff?style=flat-square&labelColor=161519) **Connector** · Colombia
+
+Connect your agent to Siigo Nube: third parties, sales and purchase invoices,
+support documents, journals and payment receipts, through Siigo's official
+API. Every write is previewed, checked for duplicates and confirmed.
+
 </td>
 </tr>
 </table>
 
 **Connectors** are open source and bring-your-own-credentials. Each one runs
 as a local process on your machine, signs in with your own Google, Meta,
-LinkedIn or X credentials, and talks straight to that vendor with no server in
+LinkedIn, X or Siigo credentials, and talks straight to that vendor with no server in
 between. The Apple Reminders connector needs no credential at all: it talks to
 the Reminders app on your own Mac, and macOS asks you once for permission.
 The YouTube transcripts connector needs none either: it reads the public
@@ -198,6 +207,7 @@ which is expected, not broken. To request access to `product-team`, write to
 /plugin install x-mcp@pappcorn-plugins
 /plugin install reminders-mcp@pappcorn-plugins
 /plugin install youtube-mcp@pappcorn-plugins
+/plugin install siigo-mcp@pappcorn-plugins
 /plugin install best-practices-git@pappcorn-plugins
 /plugin install cris-asiste@pappcorn-plugins
 /plugin install finanzas-usa@pappcorn-plugins
@@ -207,15 +217,16 @@ The plugin asks for your credentials at install time and keeps them in your
 operating system's keychain. Each connector needs a one-time account setup
 first:
 
-| Connector        | Setup guide                                                                                                   | Time    | Notes                                         |
-| ---------------- | ------------------------------------------------------------------------------------------------------------- | ------- | --------------------------------------------- |
-| ✉️ Gmail         | [Connect your own Gmail account](docs/setup-google-cloud.md) · [screenshot walkthrough](docs/how-to-gmail.md) | ~15 min |                                               |
-| 📊 Google Sheets | [Connect your own Google Sheets account](docs/setup-google-sheets.md)                                         | ~10 min | Its own APIs and token, separate from Gmail's |
-| 💬 WhatsApp      | [Connect your own WhatsApp number](docs/setup-meta-whatsapp.md)                                               |         | Free test number, no line to buy              |
-| 📣 LinkedIn      | [Connect your organization's LinkedIn Page](docs/setup-linkedin.md)                                           | ~15 min | Registered company and LinkedIn's approval    |
-| 𝕏 X              | [Connect your X account](docs/setup-x.md)                                                                     | ~15 min | Pay-per-use credits on your own X app         |
-| ⏰ Reminders     | [Connect Apple Reminders](docs/setup-apple-reminders.md)                                                      | ~2 min  | macOS only. No account: one permission click  |
-| ▶️ YouTube       | [Install the YouTube transcripts connector](docs/setup-youtube.md)                                            | ~1 min  | No account, no key: nothing to set up         |
+| Connector        | Setup guide                                                                                                   | Time    | Notes                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- | ------- | ---------------------------------------------- |
+| ✉️ Gmail         | [Connect your own Gmail account](docs/setup-google-cloud.md) · [screenshot walkthrough](docs/how-to-gmail.md) | ~15 min |                                                |
+| 📊 Google Sheets | [Connect your own Google Sheets account](docs/setup-google-sheets.md)                                         | ~10 min | Its own APIs and token, separate from Gmail's  |
+| 💬 WhatsApp      | [Connect your own WhatsApp number](docs/setup-meta-whatsapp.md)                                               |         | Free test number, no line to buy               |
+| 📣 LinkedIn      | [Connect your organization's LinkedIn Page](docs/setup-linkedin.md)                                           | ~15 min | Registered company and LinkedIn's approval     |
+| 𝕏 X              | [Connect your X account](docs/setup-x.md)                                                                     | ~15 min | Pay-per-use credits on your own X app          |
+| ⏰ Reminders     | [Connect Apple Reminders](docs/setup-apple-reminders.md)                                                      | ~2 min  | macOS only. No account: one permission click   |
+| ▶️ YouTube       | [Install the YouTube transcripts connector](docs/setup-youtube.md)                                            | ~1 min  | No account, no key: nothing to set up          |
+| 🧾 Siigo         | [Connect your Siigo company](docs/setup-siigo.md)                                                             | ~20 min | Your own API credential; try the sandbox first |
 
 The skill and agent packs need none of that. `best-practices-git` drives the
 `git` and `gh` already on your machine, `cris-asiste` only writes the files you

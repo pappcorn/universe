@@ -1,0 +1,48 @@
+{
+  "name": "@pappcorn/siigo-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for Siigo Nube (Colombia) — look up and create third parties, sales invoices, purchase invoices, support documents, accounting journals and payment receipts through Siigo's official API, every write previewed and confirmed, the environment declared and checked against the credential. Uses your own Siigo API credential.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pappcorn/universe.git",
+    "directory": "packages/siigo-mcp"
+  },
+  "homepage": "https://github.com/pappcorn/universe/tree/main/packages/siigo-mcp",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "siigo",
+    "colombia",
+    "dian",
+    "accounting",
+    "claude"
+  ],
+  "type": "commonjs",
+  "main": "./dist/mcp.js",
+  "bin": {
+    "siigo-mcp": "./dist/mcp.js",
+    "pappcorn-siigo-mcp": "./dist/mcp.js",
+    "pappcorn-siigo": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "server",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json && npm run bundle",
+    "bundle": "esbuild src/mcp.ts --bundle --platform=node --format=cjs --target=node20 --outfile=server/mcp.cjs",
+    "siigo": "node -r @swc-node/register src/cli.ts",
+    "test": "node --test -r @swc-node/register test/*.test.ts",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

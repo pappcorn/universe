@@ -1,0 +1,33 @@
+{
+  "name": "siigo-mcp",
+  "displayName": "Siigo",
+  "version": "0.1.0",
+  "description": "Connect your agent to Siigo Nube (Colombia) through Siigo's official API: look up and create third parties, and create sales invoices, purchase invoices, support documents, accounting journals and payment receipts. Every write is previewed and confirmed, checked for duplicates, and refused when the declared environment (sandbox or production) does not match the credential. Uses your own Siigo API credential, which stays on your machine.",
+  "author": { "name": "PappCorn" },
+  "homepage": "https://github.com/pappcorn/universe/tree/main/packages/siigo-mcp",
+  "repository": "https://github.com/pappcorn/universe",
+  "license": "MIT",
+  "keywords": ["siigo", "colombia", "dian", "accounting", "invoicing", "mcp"],
+  "mcpServers": "./.mcp.json",
+  "userConfig": {
+    "environment": {
+      "type": "string",
+      "title": "Environment: sandbox or production",
+      "description": "Where this credential writes. Type exactly sandbox or production. Siigo uses the same address for both, so the connector cannot tell on its own: it refuses to start if this does not match the credential. Leave empty only if your credential file sets it.",
+      "required": false
+    },
+    "username": {
+      "type": "string",
+      "title": "Siigo API user",
+      "description": "The API user from Siigo Nube (usually the administrator's email). See docs/setup-siigo.md. Leave empty to use the credential file instead ($SIIGO_MCP_CREDENTIALS, default ~/.config/pappcorn/siigo-mcp/credentials.json).",
+      "required": false
+    },
+    "access_key": {
+      "type": "string",
+      "title": "Siigo API access key",
+      "description": "The access key from Siigo Nube. Stored in your OS keychain, never written to disk by this plugin and never printed.",
+      "sensitive": true,
+      "required": false
+    }
+  }
+}

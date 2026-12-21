@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "siigo": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server/mcp.cjs"],
+      "env": {
+        "SIIGO_ENVIRONMENT": "${user_config.environment}",
+        "SIIGO_USERNAME": "${user_config.username}",
+        "SIIGO_ACCESS_KEY": "${user_config.access_key}"
+      }
+    }
+  }
+}
