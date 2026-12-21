@@ -3,6 +3,22 @@
 All notable changes to `@pappcorn/gsheets-mcp`. This project follows
 [semantic versioning](https://semver.org/).
 
+## 0.3.0
+
+### Added
+
+- **`drive_upload`** — upload local files (a ZIP, images, an Excel…) into a
+  Drive folder and get back their links. Two-phase like the sheet writes: a call
+  without `confirm_token` previews the destination and the files and writes
+  nothing; the token is bound to each file's path, size and modification time,
+  so a file changed after the preview invalidates it. Optional `subfolder`
+  (reused if it already exists, created otherwise). Uses Drive's resumable
+  upload, so files up to 100 MB work. Refuses relative paths, anything under a
+  hidden path (`.ssh`, `.config`, `.env`…), key/credential file names, more than
+  20 files, files over 100 MB and batches over 200 MB. Each uploaded file is
+  appended to the same audit log as the sheet writes. No new scopes: it uses
+  `drive.file`.
+
 ## 0.2.2
 
 ### Security
