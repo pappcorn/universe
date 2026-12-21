@@ -36928,13 +36928,13 @@ async function request(method, path, opts = {}) {
     if (res.status === 429 && attempt < MAX_429_RETRIES) {
       const after = Number(res.headers.get("retry-after"));
       await sleep(
-        Number.isFinite(after) && after > 0 ? after * 1e3 : 6e3 * 2 ** attempt
+        Number.isFinite(after) && after > 0 ? Math.min(after, 60) * 1e3 : 6e3 * 2 ** attempt
       );
       continue;
     }
     const errors = parseErrors(body);
     const detail = errors.length ? describeErrors(errors) : typeof body === "string" ? redact(body).slice(0, 300) : "";
-    const unknown2 = isWrite && res.status >= 500;
+    const unknown2 = isWrite && (res.status >= 500 || res.status === 408 || res.status === 409);
     throw new SiigoApiError(
       unknown2 ? `OUTCOME UNKNOWN \u2014 ${method} ${path} \u2192 HTTP ${res.status}${detail ? `: ${detail}` : ""}. Siigo may or may not have created the document. Do NOT send it again: look for it first (siigo_list_documents / siigo_get_document).` : `Siigo refused ${method} ${path} (HTTP ${res.status})${detail ? `: ${detail}` : ""}`,
       res.status,
@@ -37361,14 +37361,15 @@ function journalBalance(items) {
 }
 var ADDED = /* @__PURE__ */ new Set(["IVA", "Impoconsumo"]);
 var WITHHELD = /* @__PURE__ */ new Set(["Retefuente"]);
-function estimateTotal(items, catalog) {
+function estimateTotal(items, catalog, discountType = "Value") {
   const byId = new Map(catalog.map((t) => [t.id, t]));
   let subtotal = 0;
   let added = 0;
   let withheld = 0;
   const unestimated = /* @__PURE__ */ new Set();
   for (const it of items) {
-    const base = it.quantity * it.price - (it.discount ?? 0);
+    const gross = it.quantity * it.price;
+    const base = discountType === "Percentage" ? gross * (1 - (it.discount ?? 0) / 100) : gross - (it.discount ?? 0);
     subtotal += base;
     for (const ref of it.taxes ?? []) {
       const t = byId.get(ref.id);
@@ -37537,9 +37538,8 @@ var Ledger = class {
 };
 
 // src/core.ts
-function ledger() {
-  const cfg = loadConfig();
-  return new Ledger(cfg.stateDir, cfg.environment, cfg.username);
+function ledger(who = loadConfig()) {
+  return new Ledger(who.stateDir, who.environment, who.username);
 }
 function environmentBanner(env2) {
   return env2 === "production" ? "PRODUCTION: a real company, real books; electronic documents go to the DIAN" : "SANDBOX: Siigo's shared test company (other integrators see and change it; put nothing real there)";
@@ -37550,7 +37550,7 @@ function partyName(p) {
 }
 async function whoami() {
   const cfg = loadConfig();
-  await documentTypes("RP");
+  await request("GET", "/v1/document-types", { query: { type: "RP" } });
   return {
     environment: cfg.environment,
     username: cfg.username,
@@ -37888,7 +37888,7 @@ async function describeInvoice(p, dt, plan) {
     `Email:         ${p.mail.send ? "emailed to the customer" : "not emailed"}`
   );
 }
-async function itemsAndTotals(items, retentions, payments, kind, plan) {
+async function itemsAndTotals(items, retentions, payments, kind, plan, discountType = "Value") {
   await checkTaxes(
     [
       ...items.flatMap((i) => (i.taxes ?? []).map((t) => t.id)),
@@ -37899,15 +37899,13 @@ async function itemsAndTotals(items, retentions, payments, kind, plan) {
   plan.summary.push("Items:");
   for (const it of items)
     plan.summary.push(
-      `  \xB7 ${it.type ? `${it.type} ` : ""}${it.code}${it.description ? ` "${it.description}"` : ""}: ${it.quantity} \xD7 ${cop(it.price)}${it.discount ? ` \u2212 ${cop(it.discount)}` : ""} \xB7 ${await describeTaxes(
-        it.taxes?.map((t) => t.id)
-      )}`
+      `  \xB7 ${it.type ? `${it.type} ` : ""}${it.code}${it.description ? ` "${it.description}"` : ""}: ${it.quantity} \xD7 ${cop(it.price)}${it.discount ? ` \u2212 ${discountType === "Percentage" ? `${it.discount}%` : cop(it.discount)}` : ""} \xB7 ${await describeTaxes(it.taxes?.map((t) => t.id))}`
     );
   if (retentions.length)
     plan.summary.push(
       `Retentions:    ${await describeTaxes(retentions.map((r) => r.id))}`
     );
-  const est = estimateTotal(items, await taxes());
+  const est = estimateTotal(items, await taxes(), discountType);
   plan.summary.push(
     `Total (est.):  ${cop(est.total)} = subtotal ${cop(est.subtotal)} + taxes ${cop(
       est.added
@@ -37930,7 +37928,14 @@ async function describePurchase(kind, p, dt, plan) {
     `${kind === "purchase" ? "Supplier inv.:" : "Receipt no.:  "} ${number4.prefix}-${number4.number}`
   );
   await checkCostCenter(dt, p.cost_center, plan);
-  await itemsAndTotals(p.items, p.retentions ?? [], p.payments, kind, plan);
+  await itemsAndTotals(
+    p.items,
+    p.retentions ?? [],
+    p.payments,
+    kind,
+    plan,
+    p.discount_type
+  );
   if (kind === "support_document") {
     const s = p.stamp.send;
     plan.summary.push(
@@ -38127,7 +38132,7 @@ async function preparePartyPlan(input2) {
     `Contacts:        ${payload.contacts.map(
       (c) => `${c.first_name} ${c.last_name ?? ""}`.trim() + (c.email ? ` <${c.email}>` : "")
     ).join("; ")}`,
-    `Fiscal:          VAT responsible ${payload.vat_responsible ? "yes" : "no"}${payload.fiscal_responsibilities?.length ? ` \xB7 ${payload.fiscal_responsibilities.map((f) => f.code).join(", ")}` : ""}`
+    `Fiscal:          VAT responsible ${payload.vat_responsible === void 0 ? "not given" : payload.vat_responsible ? "yes" : "no"}${payload.fiscal_responsibilities?.length ? ` \xB7 ${payload.fiscal_responsibilities.map((f) => f.code).join(", ")}` : ""}`
   );
   return plan;
 }
@@ -38150,6 +38155,10 @@ async function executePartyPlan(plan) {
       );
       if (party) return { party, alreadyExisted: true };
     }
+    if (err instanceof SiigoApiError && err.outcome === "unknown")
+      throw new Error(
+        `OUTCOME UNKNOWN \u2014 Siigo did not answer whether the third party was created. Look for it with siigo_find_party ${plan.payload.identification} before trying again (a second create of one that exists is refused by Siigo with already_exists).`
+      );
     throw err;
   }
 }
@@ -38429,7 +38438,11 @@ function registerTools(server, gate = new ConfirmationGate()) {
             plan.summary,
             plan.blocking,
             plan.warnings,
-            [],
+            [
+              "\u2500\u2500\u2500\u2500 exactly what will be sent \u2500\u2500\u2500\u2500",
+              JSON.stringify(plan.payload, null, 2),
+              "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500"
+            ],
             token2
           )
         );

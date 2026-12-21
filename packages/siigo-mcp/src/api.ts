@@ -15,7 +15,8 @@
 //     processing, so retrying cannot create twice), and the tools check what
 //     they can locally before sending.
 //   · A write that times out, drops, or gets a 5xx may or may not have been
-//     created. It is NEVER retried here: the error says the outcome is
+//     created. A 408 or a 409 on a write is treated the same way. It is
+//     NEVER retried here: the error says the outcome is
 //     unknown, and the caller must look for the document before trying again.
 //   · Errors come in two shapes: `{"Status","Errors":[{"Code","Message",
 //     "Params"}]}` from most endpoints, and the same in lower case
@@ -275,7 +276,7 @@ export async function request<T>(
       const after = Number(res.headers.get('retry-after'));
       await sleep(
         Number.isFinite(after) && after > 0
-          ? after * 1000
+          ? Math.min(after, 60) * 1000
           : 6_000 * 2 ** attempt,
       );
       continue;
@@ -287,7 +288,12 @@ export async function request<T>(
       : typeof body === 'string'
         ? redact(body).slice(0, 300)
         : '';
-    const unknown = isWrite && res.status >= 500;
+    // 408: a gateway gave up while Siigo may still be processing. 409
+    // `duplicated_document`: an identical request was just processed. Either
+    // way the document may exist.
+    const unknown =
+      isWrite &&
+      (res.status >= 500 || res.status === 408 || res.status === 409);
     throw new SiigoApiError(
       unknown
         ? `OUTCOME UNKNOWN — ${method} ${path} → HTTP ${res.status}${

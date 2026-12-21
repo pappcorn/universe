@@ -184,3 +184,34 @@ describe('errors', () => {
     assert.ok(!s.includes('abc.def-123') && !s.includes('s3cret'));
   });
 });
+
+describe('write outcomes and waits', () => {
+  it('a 408 or 409 on a write is an unknown outcome', async () => {
+    for (const status of [408, 409]) {
+      cleanups.splice(0).forEach((c) => c());
+      setup((c) =>
+        c.method === 'POST' && c.url.pathname !== '/auth'
+          ? { status, json: { Errors: [{ Code: 'duplicated_document' }] } }
+          : undefined,
+      );
+      await assert.rejects(
+        request('POST', '/v1/purchases', { body: {} }),
+        (e: SiigoApiError) => e.outcome === 'unknown',
+      );
+    }
+  });
+
+  it('caps a long Retry-After and gives up after three tries', async () => {
+    let n = 0;
+    setup((c) =>
+      c.url.pathname === '/v1/taxes'
+        ? (n++, { status: 429, json: {}, headers: { 'Retry-After': '3600' } })
+        : undefined,
+    );
+    await assert.rejects(
+      request('GET', '/v1/taxes'),
+      (e: SiigoApiError) => e.status === 429,
+    );
+    assert.equal(n, 4);
+  });
+});

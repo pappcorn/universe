@@ -101,3 +101,25 @@ describe('checks', () => {
     assert.equal(hasMoreDecimals(1.234, 2), true);
   });
 });
+
+describe('discounts', () => {
+  it('reads a percentage discount as a percentage', () => {
+    const tax = [{ id: 1, name: 'IVA 19%', type: 'IVA', percentage: 19 }];
+    assert.equal(
+      estimateTotal(
+        [{ quantity: 1, price: 1000, discount: 10, taxes: [{ id: 1 }] }],
+        tax,
+        'Percentage',
+      ).total,
+      1071,
+    );
+    assert.equal(
+      estimateTotal(
+        [{ quantity: 1, price: 1000, discount: 10, taxes: [{ id: 1 }] }],
+        tax,
+        'Value',
+      ).total,
+      1178.1,
+    );
+  });
+});

@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 
 import { SiigoApiError } from './api';
-import { SiigoConfigError } from './config';
+import { loadIdentity, SiigoConfigError } from './config';
 import {
   describeParty,
   environmentBanner,
@@ -65,8 +65,9 @@ Commands:
   get <kind> <id|name>                     One document, as JSON
   preview <kind> --file doc.json [--reference R]
                                            The checks a write tool runs; sends nothing
-  ledger                                   This account's attempts in the local ledger
+  ledger [--environment E --username U]    This account's attempts in the local ledger
   ledger settle <attempt> --created <siigo-id> | --not-created
+                                           [--environment E --username U]
                                            Record what a person found in Siigo after a
                                            write whose outcome was unknown
 
@@ -157,12 +158,28 @@ async function main(): Promise<void> {
       return;
     }
     case 'ledger': {
-      const l = ledger();
+      // Opened with the account and environment only: settling needs no
+      // access key, so it works where the key lives in the plugin's keychain.
+      const l = ledger(
+        loadIdentity({
+          environment: str(flags.environment),
+          username: str(flags.username),
+        }),
+      );
       if (positional[0] === 'settle') {
         const attempt = positional[1];
         if (!attempt)
           throw new UsageError(
             'ledger settle <attempt> --created <id> | --not-created',
+          );
+        const current = l.attempts().find((a) => a.attempt === attempt);
+        if (!current)
+          throw new UsageError(
+            `no attempt ${attempt} for this account and environment`,
+          );
+        if (current.status !== 'unknown')
+          throw new UsageError(
+            `attempt ${attempt} is already ${current.status}; only an unknown outcome is settled by hand`,
           );
         if (str(flags.created))
           l.settle(attempt, 'created', {

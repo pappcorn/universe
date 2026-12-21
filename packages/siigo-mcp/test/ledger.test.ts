@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 
+import { loadIdentity, resetConfigCache } from '../src/config';
 import { Ledger } from '../src/ledger';
 
 let dir = '';
@@ -53,5 +54,32 @@ describe('Ledger', () => {
     s.settle(s.begin('purchase', ['k']), 'created', { id: '1' });
     assert.equal(make('production').conflicts(['k']).length, 0);
     assert.equal(make('sandbox', 'b@example.com').conflicts(['k']).length, 0);
+  });
+});
+
+describe('settling by hand', () => {
+  it('the CLI opens the ledger without the access key', () => {
+    const saved = { ...process.env };
+    for (const k of Object.keys(process.env))
+      if (k.startsWith('SIIGO_')) delete process.env[k];
+    process.env.SIIGO_MCP_CREDENTIALS = '/nonexistent/credentials.json';
+    resetConfigCache();
+    try {
+      const id = loadIdentity({
+        environment: 'production',
+        username: 'admin@example.com',
+      });
+      assert.equal(id.environment, 'production');
+      assert.throws(
+        () =>
+          loadIdentity({
+            environment: 'production',
+            username: 'sandbox@siigoapi.com',
+          }),
+        /declared as production/,
+      );
+    } finally {
+      process.env = saved;
+    }
   });
 });

@@ -88,6 +88,7 @@ export function estimateTotal(
     taxes?: Array<{ id: number }>;
   }>,
   catalog: Tax[],
+  discountType: 'Percentage' | 'Value' = 'Value',
 ): TotalEstimate {
   const byId = new Map(catalog.map((t) => [t.id, t]));
   let subtotal = 0;
@@ -95,7 +96,11 @@ export function estimateTotal(
   let withheld = 0;
   const unestimated = new Set<string>();
   for (const it of items) {
-    const base = it.quantity * it.price - (it.discount ?? 0);
+    const gross = it.quantity * it.price;
+    const base =
+      discountType === 'Percentage'
+        ? gross * (1 - (it.discount ?? 0) / 100)
+        : gross - (it.discount ?? 0);
     subtotal += base;
     for (const ref of it.taxes ?? []) {
       const t = byId.get(ref.id);

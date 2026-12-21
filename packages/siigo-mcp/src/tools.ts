@@ -385,7 +385,11 @@ export function registerTools(
             plan.summary,
             plan.blocking,
             plan.warnings,
-            [],
+            [
+              '──── exactly what will be sent ────',
+              JSON.stringify(plan.payload, null, 2),
+              '───────────────────────────────────',
+            ],
             token,
           ),
         );

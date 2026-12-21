@@ -128,6 +128,37 @@ export function checkEnvironment(
   }
 }
 
+/** Who and where, without the access key: enough to open the local ledger.
+ *  The CLI's `ledger` commands use it, so a person whose key lives in the
+ *  plugin's keychain can still settle an attempt from their own shell. */
+export function loadIdentity(overrides: {
+  environment?: string;
+  username?: string;
+}): { environment: Environment; username: string; stateDir: string } {
+  const path = credentialPath();
+  const file = readCredentialFile(path);
+  const username =
+    overrides.username ??
+    env('SIIGO_USERNAME') ??
+    (typeof file?.username === 'string' ? file.username : undefined);
+  if (!username)
+    throw new SiigoConfigError(
+      'Say which account: --username <API user> (or SIIGO_USERNAME, or the credential file).',
+    );
+  const environment = parseEnvironment(
+    overrides.environment ?? env('SIIGO_ENVIRONMENT') ?? file?.environment,
+    '--environment',
+  );
+  checkEnvironment(environment, username);
+  return {
+    environment,
+    username: username.trim(),
+    stateDir:
+      env('SIIGO_MCP_STATE_DIR') ??
+      join(homedir(), '.local', 'state', 'pappcorn', 'siigo-mcp'),
+  };
+}
+
 let cached: SiigoConfig | null = null;
 
 /** Load and check the configuration. Environment variables win over the

@@ -98,13 +98,15 @@ and every new preview of that document is refused until a person looks in
 Siigo and settles it:
 
 ```bash
-npx -y -p @pappcorn/siigo-mcp pappcorn-siigo ledger                  # list attempts
-npx -y -p @pappcorn/siigo-mcp pappcorn-siigo ledger settle <attempt> --created <siigo-id>
-npx -y -p @pappcorn/siigo-mcp pappcorn-siigo ledger settle <attempt> --not-created
+# who and where: the plugin keeps the key in your keychain, and settling does not need it
+ID="--environment production --username <API user>"
+npx -y -p @pappcorn/siigo-mcp pappcorn-siigo ledger $ID                  # list attempts
+npx -y -p @pappcorn/siigo-mcp pappcorn-siigo ledger settle <attempt> --created <siigo-id> $ID
+npx -y -p @pappcorn/siigo-mcp pappcorn-siigo ledger settle <attempt> --not-created $ID
 ```
 
-The MCP tools cannot settle an entry, so an assistant cannot unblock its own
-retry.
+Only an attempt whose outcome is unknown can be settled. The MCP tools cannot
+settle an entry, so an assistant cannot unblock its own retry.
 
 ### What is checked before anything is sent
 

@@ -336,6 +336,23 @@ describe('siigo_create_party', () => {
     assert.equal(posts().length, 1);
   });
 
+  it('shows every field it will send, not only a summary', async () => {
+    const { call } = setup();
+    const out = await call('siigo_create_party', {
+      environment: 'sandbox',
+      party: {
+        ...party(),
+        active: false,
+        comments: 'nota interna',
+        related_users: { seller_id: 77 },
+      },
+    });
+    assert.match(out, /exactly what will be sent/);
+    assert.match(out, /"active": false/);
+    assert.match(out, /"seller_id": 77/);
+    assert.match(out, /nota interna/);
+  });
+
   it('refuses a malformed email before Siigo does', async () => {
     const { call } = setup();
     const p = party();

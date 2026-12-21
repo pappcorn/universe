@@ -52,9 +52,14 @@ import { Ledger, type Attempt } from './ledger';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-export function ledger(): Ledger {
-  const cfg = loadConfig();
-  return new Ledger(cfg.stateDir, cfg.environment, cfg.username);
+export function ledger(
+  who: {
+    environment: Environment;
+    username: string;
+    stateDir: string;
+  } = loadConfig(),
+): Ledger {
+  return new Ledger(who.stateDir, who.environment, who.username);
 }
 
 export function environmentBanner(env: Environment): string {
@@ -85,8 +90,8 @@ export async function whoami(): Promise<{
   ledger: string;
 }> {
   const cfg = loadConfig();
-  // The cheapest authenticated call: a short catalog list.
-  await documentTypes('RP');
+  // An uncached authenticated call, so it proves the credential every time.
+  await request('GET', '/v1/document-types', { query: { type: 'RP' } });
   return {
     environment: cfg.environment,
     username: cfg.username,
@@ -634,6 +639,7 @@ async function itemsAndTotals(
   payments: Array<{ id: number; value: number; due_date?: string }>,
   kind: DocumentKind,
   plan: Plan,
+  discountType: 'Percentage' | 'Value' = 'Value',
 ): Promise<void> {
   await checkTaxes(
     [
@@ -647,15 +653,17 @@ async function itemsAndTotals(
     plan.summary.push(
       `  · ${it.type ? `${it.type} ` : ''}${it.code}${it.description ? ` "${it.description}"` : ''}: ${
         it.quantity
-      } × ${cop(it.price)}${it.discount ? ` − ${cop(it.discount)}` : ''} · ${await describeTaxes(
-        it.taxes?.map((t) => t.id),
-      )}`,
+      } × ${cop(it.price)}${
+        it.discount
+          ? ` − ${discountType === 'Percentage' ? `${it.discount}%` : cop(it.discount)}`
+          : ''
+      } · ${await describeTaxes(it.taxes?.map((t) => t.id))}`,
     );
   if (retentions.length)
     plan.summary.push(
       `Retentions:    ${await describeTaxes(retentions.map((r) => r.id))}`,
     );
-  const est = estimateTotal(items, await taxes());
+  const est = estimateTotal(items, await taxes(), discountType);
   plan.summary.push(
     `Total (est.):  ${cop(est.total)} = subtotal ${cop(est.subtotal)} + taxes ${cop(
       est.added,
@@ -696,7 +704,14 @@ async function describePurchase(
     `${kind === 'purchase' ? 'Supplier inv.:' : 'Receipt no.:  '} ${number.prefix}-${number.number}`,
   );
   await checkCostCenter(dt, p.cost_center, plan);
-  await itemsAndTotals(p.items, p.retentions ?? [], p.payments, kind, plan);
+  await itemsAndTotals(
+    p.items,
+    p.retentions ?? [],
+    p.payments,
+    kind,
+    plan,
+    p.discount_type,
+  );
   if (kind === 'support_document') {
     const s = (p as SupportDocumentPayload).stamp.send;
     plan.summary.push(
@@ -979,7 +994,13 @@ export async function preparePartyPlan(input: unknown): Promise<PartyPlan> {
           (c.email ? ` <${c.email}>` : ''),
       )
       .join('; ')}`,
-    `Fiscal:          VAT responsible ${payload.vat_responsible ? 'yes' : 'no'}${
+    `Fiscal:          VAT responsible ${
+      payload.vat_responsible === undefined
+        ? 'not given'
+        : payload.vat_responsible
+          ? 'yes'
+          : 'no'
+    }${
       payload.fiscal_responsibilities?.length
         ? ` · ${payload.fiscal_responsibilities.map((f) => f.code).join(', ')}`
         : ''
@@ -1011,6 +1032,12 @@ export async function executePartyPlan(
       );
       if (party) return { party, alreadyExisted: true };
     }
+    if (err instanceof SiigoApiError && err.outcome === 'unknown')
+      throw new Error(
+        'OUTCOME UNKNOWN — Siigo did not answer whether the third party was created. Look ' +
+          `for it with siigo_find_party ${plan.payload.identification} before trying again ` +
+          '(a second create of one that exists is refused by Siigo with already_exists).',
+      );
     throw err;
   }
 }
