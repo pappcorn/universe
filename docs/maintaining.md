@@ -22,6 +22,7 @@ below exists to keep what is committed equal to what we think we shipped.
 | `x-mcp`              | Connector (MCP server) | [`packages/x-mcp`](../packages/x-mcp)                           | committed `server/mcp.cjs` | [`@pappcorn/x-mcp`][npm-x], built at tag                 |
 | `reminders-mcp`      | Connector (MCP server) | [`packages/reminders-mcp`](../packages/reminders-mcp)           | committed `server/mcp.cjs` | [`@pappcorn/reminders-mcp`][npm-reminders], built at tag |
 | `youtube-mcp`        | Connector (MCP server) | [`packages/youtube-mcp`](../packages/youtube-mcp)               | committed `server/mcp.cjs` | [`@pappcorn/youtube-mcp`][npm-youtube], built at tag     |
+| `siigo-mcp`          | Connector (MCP server) | [`packages/siigo-mcp`](../packages/siigo-mcp)                   | committed `server/mcp.cjs` | [`@pappcorn/siigo-mcp`][npm-siigo], built at tag         |
 | `best-practices-git` | Skill pack             | [`packages/best-practices-git`](../packages/best-practices-git) | the skills, as committed   | not published                                            |
 | `cris-asiste`        | Skill pack             | [`packages/cris-asiste`](../packages/cris-asiste)               | the skills, as committed   | not published                                            |
 | `finanzas-usa`       | Agent pack             | [`packages/finanzas-usa`](../packages/finanzas-usa)             | the agents, as committed   | not published                                            |
@@ -34,6 +35,7 @@ below exists to keep what is committed equal to what we think we shipped.
 [npm-x]: https://www.npmjs.com/package/@pappcorn/x-mcp
 [npm-reminders]: https://www.npmjs.com/package/@pappcorn/reminders-mcp
 [npm-youtube]: https://www.npmjs.com/package/@pappcorn/youtube-mcp
+[npm-siigo]: https://www.npmjs.com/package/@pappcorn/siigo-mcp
 
 Every product is listed in
 [`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json). Its
@@ -447,6 +449,40 @@ CODEOWNERS would request one anyway.
   tests (`test/gate.test.ts`, `test/publish.test.ts`, `test/config.test.ts`)
   must stay green. A lost refresh token chain means running the setup again,
   not a broken connector.
+
+### siigo-mcp
+
+- **Source:** `packages/siigo-mcp/src`. Tests: `packages/siigo-mcp/test`, all
+  against a mocked Siigo. The CLI never writes to Siigo; its one write is to the
+  local ledger (`ledger settle`), on purpose out of the MCP tools' reach.
+- **Ships:** plugin runs the committed `server/mcp.cjs`; npm ships `dist/`,
+  `server/`, README and CHANGELOG. npm bins: `siigo-mcp`, `pappcorn-siigo-mcp`
+  (server), `pappcorn-siigo` (CLI).
+- **Version lockstep:** `package.json`, `.claude-plugin/plugin.json`, its
+  `marketplace.json` line, its `package-lock.json` entry, `CHANGELOG.md`, and
+  `src/version.ts`.
+- **Release tag:** `siigo-mcp@<version>`.
+- **Setup guide:** [setup-siigo.md](setup-siigo.md), plus [install.md](install.md).
+- **Rules Siigo changes on its own:** the request limits in `src/config.ts`
+  (`DEFAULT_RATE_PER_MINUTE`), the list filters each endpoint honours
+  (`filtersByCreated` in `src/documents.ts`), which endpoints honour
+  `Idempotency-Key` (`idempotency`), and the "What we learned" list in the
+  README. Siigo publishes changes in its docs' "Novedades" page; check it at
+  least twice a year.
+- **Verify end to end, in the sandbox only.** Siigo's sandbox is one company
+  shared by every integrator: test data only, nothing real.
+  1. `SIIGO_ENVIRONMENT=sandbox SIIGO_MCP_CREDENTIALS=<sandbox file> npm run siigo -w @pappcorn/siigo-mcp -- whoami`
+     names `sandbox@siigoapi.com`; the same with `production` must refuse.
+  2. As a plugin, in the sandbox: `siigo_create_purchase` with a test supplier,
+     confirm, then preview the same supplier invoice again: it must be refused
+     as a duplicate. Then `siigo_create_payment_receipt` paying it by its
+     supplier invoice number.
+  3. Never verify a write against a real company's books.
+- **Specific risk:** it writes to a company's books and, with `stamp.send`, to
+  the DIAN; nothing it creates can be undone from here. The environment guard
+  (`test/config.test.ts`), the gate (`test/gate.test.ts`), the ledger
+  (`test/ledger.test.ts`) and the duplicate and unknown-outcome paths
+  (`test/tools.test.ts`) must stay green.
 
 ### reminders-mcp
 
