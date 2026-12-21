@@ -68,6 +68,9 @@ Commands:
   ledger [--environment E --username U]    This account's attempts in the local ledger
   ledger settle <attempt> --created <siigo-id> | --not-created
                                            [--environment E --username U]
+  ledger release <attempt> --deleted-in-siigo [--environment E --username U]
+                                           Free a created document's keys after a person
+                                           annulled or deleted it in Siigo Nube
                                            Record what a person found in Siigo after a
                                            write whose outcome was unknown
 
@@ -190,6 +193,30 @@ async function main(): Promise<void> {
           l.settle(attempt, 'failed', { note: 'settled by hand: not created' });
         else throw new UsageError('give --created <siigo-id> or --not-created');
         console.log(`attempt ${attempt} settled.`);
+        return;
+      }
+      if (positional[0] === 'release') {
+        // A created document that a person annulled or deleted in Siigo Nube
+        // keeps its keys (supplier number, reference) blocked. Releasing it is
+        // a person's statement that it no longer exists.
+        const attempt = positional[1];
+        const current = l.attempts().find((a) => a.attempt === attempt);
+        if (!attempt || !current)
+          throw new UsageError(
+            `no attempt ${attempt ?? ''} for this account and environment`,
+          );
+        if (current.status !== 'created')
+          throw new UsageError(
+            `attempt ${attempt} is ${current.status}, not created`,
+          );
+        if (flags['deleted-in-siigo'] !== true)
+          throw new UsageError(
+            `release frees ${current.name ?? current.id} to be created again: confirm with --deleted-in-siigo`,
+          );
+        l.settle(attempt, 'failed', {
+          note: `released by hand: ${current.name ?? current.id} annulled or deleted in Siigo`,
+        });
+        console.log(`attempt ${attempt} released.`);
         return;
       }
       const attempts = l.attempts();

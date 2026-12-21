@@ -105,8 +105,14 @@ npx -y -p @pappcorn/siigo-mcp pappcorn-siigo ledger settle <attempt> --created <
 npx -y -p @pappcorn/siigo-mcp pappcorn-siigo ledger settle <attempt> --not-created $ID
 ```
 
-Only an attempt whose outcome is unknown can be settled. The MCP tools cannot
-settle an entry, so an assistant cannot unblock its own retry.
+Only an attempt whose outcome is unknown can be settled. None of the MCP tools
+can change the ledger: settling is a step for a person at a terminal. An
+assistant that also has a shell could run the CLI, so keep that command behind
+your own approval.
+
+If a document the connector created is later annulled or deleted in Siigo
+Nube, its supplier number and reference stay blocked. To create it again,
+release it: `pappcorn-siigo ledger release <attempt> --deleted-in-siigo $ID`.
 
 ### What is checked before anything is sent
 

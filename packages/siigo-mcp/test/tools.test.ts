@@ -176,7 +176,7 @@ describe('siigo_create_purchase', () => {
     assert.match(out, /OUTCOME UNKNOWN/);
     const again = await call('siigo_create_purchase', args);
     assert.match(again, /UNKNOWN outcome/);
-    assert.match(again, /pappcorn-siigo ledger settle/);
+    assert.match(again, /Settling the attempt is their step/);
     assert.doesNotMatch(again, /confirm_token:/);
     assert.equal(posts().length, 1);
   });

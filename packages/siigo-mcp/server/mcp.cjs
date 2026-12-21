@@ -37764,7 +37764,7 @@ function checkLedger(plan) {
     );
 }
 function describeConflict(a) {
-  return a.status === "unknown" ? `An earlier attempt to create this ${a.kind} (attempt ${a.attempt}, ${a.at}) ended with an UNKNOWN outcome: Siigo may have created it. Check in Siigo (siigo_list_documents), then a person settles it with \`pappcorn-siigo ledger settle ${a.attempt} --created <id>\` or \`--not-created\`. Until then nothing is sent.` : `DUPLICATE: this connector already created it: ${a.name ?? a.id} (id ${a.id}, attempt ${a.attempt}, ${a.at}).`;
+  return a.status === "unknown" ? `An earlier attempt to create this ${a.kind} (attempt ${a.attempt}, ${a.at}) ended with an UNKNOWN outcome: Siigo may have created it. Check in Siigo (siigo_list_documents) and tell the person you work for what you found. Settling the attempt is their step, at their own terminal (the connector's README, 'When the outcome is unknown'); do not do it yourself. Until then nothing is sent.` : `DUPLICATE: this connector already created it: ${a.name ?? a.id} (id ${a.id}, attempt ${a.attempt}, ${a.at}).`;
 }
 function buildDocument(kind, input2, reference) {
   const cfg = loadConfig();
@@ -38004,11 +38004,11 @@ async function describePaymentReceipt(p, dt, plan) {
     if (!p.payment)
       plan.blocking.push("An AdvancePayment needs payment {id, value}.");
     if (items.length) plan.blocking.push("An AdvancePayment takes no items.");
-    if (!plan.reference)
-      plan.warnings.push(
-        "Siigo ignores Idempotency-Key on payment receipts and nothing ties an advance to a document: give a reference so a retry can be recognised."
-      );
   }
+  if (!plan.reference && p.type !== "Detailed")
+    plan.warnings.push(
+      "Siigo ignores Idempotency-Key on payment receipts: give a reference so a retry of this payment is recognised instead of paying twice."
+    );
   if (p.type === "Detailed") {
     if (!items.length || items.some((i) => !i.account))
       plan.blocking.push(
