@@ -1,6 +1,6 @@
 {
   "name": "@pappcorn/youtube-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "MCP server that reads the transcript of a YouTube video from its captions. Paste a link, get the text. No API key, no Google account.",
   "license": "MIT",
   "repository": {

@@ -1,7 +1,7 @@
 {
   "name": "youtube-mcp",
   "displayName": "YouTube transcripts",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Paste a YouTube link and read its transcript, from the video's own or auto-generated captions. Read-only. No API key, no Google account, nothing to set up.",
   "author": { "name": "PappCorn" },
   "homepage": "https://github.com/pappcorn/universe/tree/main/packages/youtube-mcp",

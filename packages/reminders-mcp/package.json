@@ -1,6 +1,6 @@
 {
   "name": "@pappcorn/reminders-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "MCP server for Apple Reminders on macOS: list, read, create, complete and update reminders through the Reminders app on your own Mac. No account, no token, no network.",
   "license": "MIT",
   "repository": {

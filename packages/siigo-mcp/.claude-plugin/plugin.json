@@ -1,7 +1,7 @@
 {
   "name": "siigo-mcp",
   "displayName": "Siigo",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Connect your agent to Siigo Nube (Colombia) through Siigo's official API: look up and create third parties, and create sales invoices, purchase invoices, support documents, accounting journals and payment receipts. Every write is previewed and confirmed, checked for duplicates, and refused when the declared environment (sandbox or production) does not match the credential. Uses your own Siigo API credential, which stays on your machine.",
   "author": { "name": "PappCorn" },
   "homepage": "https://github.com/pappcorn/universe/tree/main/packages/siigo-mcp",
