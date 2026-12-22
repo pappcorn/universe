@@ -36680,6 +36680,14 @@ var SheetsAccessError = class extends Error {
     this.name = "SheetsAccessError";
   }
 };
+function credentialFilePaths(env = process.env) {
+  return [
+    DEFAULT_CREDENTIALS_PATH,
+    clean(env.GSHEETS_MCP_CREDENTIALS),
+    clean(env.GSHEETS_SERVICE_ACCOUNT_KEY),
+    clean(env.GOOGLE_APPLICATION_CREDENTIALS)
+  ].filter((p) => Boolean(p));
+}
 var pretty = (path) => path.replace((0, import_node_os.homedir)(), "~");
 function noAccessMessage(path) {
   return `No Google Sheets credential found. Either set GSHEETS_CLIENT_ID + GSHEETS_CLIENT_SECRET + GSHEETS_REFRESH_TOKEN in the environment, create ${pretty(path)} by running the one-time setup: \`npx -p @pappcorn/gsheets-mcp pappcorn-gsheets-setup --client <your-oauth-client.json>\`, or point GSHEETS_SERVICE_ACCOUNT_KEY at a service-account key file. Full walkthrough: README.md.`;
@@ -37313,12 +37321,33 @@ var SECRET_NAME_PATTERNS = [
   /\.key$/i,
   /\.p12$/i,
   /\.pfx$/i,
+  /\.p8$/i,
+  /\.ppk$/i,
+  /\.jks$/i,
+  /\.keystore$/i,
+  /\.kdbx$/i,
+  /\.gpg$/i,
+  /\.tfstate(\.backup)?$/i,
   /^id_rsa/i,
   /^id_ed25519/i,
   /^credentials.*\.json$/i,
   /service-account.*\.json$/i,
-  /^token.*\.json$/i
+  /^token.*\.json$/i,
+  // Google's default download names: an OAuth client, and a service-account key
+  // (<project>-<first 12 hex digits of the key id>.json).
+  /^client_secret.*\.json$/i,
+  /-[0-9a-f]{12}\.json$/i
 ];
+function isOwnCredentialFile(st) {
+  return credentialFilePaths().some((p) => {
+    try {
+      const own2 = (0, import_node_fs2.statSync)(p);
+      return own2.dev === st.dev && own2.ino === st.ino;
+    } catch {
+      return false;
+    }
+  });
+}
 function mimeForName(name) {
   const ext = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase();
   return ext && MIME_BY_EXT[ext] || "application/octet-stream";
@@ -37370,6 +37399,12 @@ function inspectLocalFile(input2) {
     );
   }
   const st = (0, import_node_fs2.statSync)(real);
+  if (isOwnCredentialFile(st)) {
+    throw new SheetsApiError(
+      400,
+      `Refusing "${name}": it is a credential file this connector is configured with, and is never uploaded.`
+    );
+  }
   if (!st.isFile()) {
     throw new SheetsApiError(
       400,
@@ -37407,13 +37442,32 @@ function inspectLocalFiles(paths) {
   }
   return files;
 }
-function uploadToken(folderId, subfolder, files) {
+function uploadToken(folderId, subfolder, files, alreadyThere) {
   return editToken(
     folderId,
     "drive_upload",
-    files.map((f) => ({ path: f.path, size: f.size, mtimeMs: f.mtimeMs })),
+    {
+      files: files.map((f) => ({
+        path: f.path,
+        size: f.size,
+        mtimeMs: f.mtimeMs
+      })),
+      alreadyThere: alreadyThere.map((f) => f.id).sort()
+    },
     subfolder ?? null
   );
+}
+async function findFilesNamed(parentId, names) {
+  const byName = [...new Set(names)].map((n) => `name='${escapeDriveQuery(n)}'`).join(" or ");
+  const params = new URLSearchParams({
+    q: `'${escapeDriveQuery(parentId)}' in parents and trashed=false and (${byName})`,
+    pageSize: "1000",
+    fields: "files(id,name)",
+    supportsAllDrives: "true",
+    includeItemsFromAllDrives: "true"
+  });
+  const data = await callGoogle(`${DRIVE_BASE}?${params.toString()}`);
+  return data.files ?? [];
 }
 async function findSubfolder(parentId, name) {
   const q = `'${escapeDriveQuery(parentId)}' in parents and mimeType='${FOLDER_MIME}' and name='${escapeDriveQuery(name)}' and trashed=false`;
@@ -38085,8 +38139,12 @@ function registerTools(server) {
             `"${dest.name}" is not a Drive folder (it is ${dest.mimeType}). Pass a folder id or URL.`
           );
         }
-        const token = uploadToken(folderId, sub, local);
         const existing = sub ? await findSubfolder(folderId, sub) : null;
+        const alreadyThere = sub && !existing ? [] : await findFilesNamed(
+          existing?.id ?? folderId,
+          local.map((f) => f.name)
+        );
+        const token = uploadToken(folderId, sub, local, alreadyThere);
         if (!confirm_token) {
           const total = local.reduce((n, f) => n + f.size, 0);
           return ok(
@@ -38100,7 +38158,7 @@ function registerTools(server) {
               "",
               `files (${local.length}, ${humanSize(total)} in total):`,
               ...local.map(
-                (f) => `  ${f.name}  ${humanSize(f.size)}  ${f.mime}`
+                (f) => `  ${f.name}  ${humanSize(f.size)}  ${f.mime}` + (alreadyThere.some((e) => e.name === f.name) ? "  (a file with this name is already there; this adds another copy)" : "")
               ),
               "",
               `confirm_token: ${token}`,
@@ -38114,7 +38172,7 @@ function registerTools(server) {
             [
               "REFUSED \u2014 the confirmation does not match the request as it stands now.",
               "",
-              "Either the arguments changed since the preview, or one of the files was modified. Nothing was uploaded.",
+              "Either the arguments changed since the preview, one of the files was modified, or files with these names reached the destination in the meantime (for example, because this upload already ran). Nothing was uploaded.",
               "",
               `new confirm_token: ${token}`,
               "",
@@ -38155,7 +38213,9 @@ function registerTools(server) {
             ...failure2 ? [
               "",
               `FAILED on ${failure2}`,
-              "The files listed above are already in Drive; the rest were not attempted."
+              "The files listed above are already in Drive. Still to upload:",
+              ...local.slice(done.length).map((f) => `  ${f.path}`),
+              "To finish, start again without confirm_token and pass ONLY those files."
             ] : []
           ].join("\n")
         );

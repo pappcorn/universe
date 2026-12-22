@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import {
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -44,6 +45,11 @@ let calls: Call[] = [];
 let folderMime = 'application/vnd.google-apps.folder';
 let existingSub: { id: string; name: string } | null = null;
 let nextId = 1;
+/** Files in the pretend Drive: folder id → what has been uploaded into it. */
+let stored: Record<string, Array<{ id: string; name: string }>> = {};
+let pending: { name: string; parent: string } | null = null;
+/** Name of a file whose upload the pretend Drive rejects. */
+let failOn: string | null = null;
 
 const realFetch = globalThis.fetch;
 after(() => {
@@ -77,10 +83,28 @@ globalThis.fetch = (async (
   });
   const method = init.method ?? 'GET';
   if (u.startsWith('https://www.googleapis.com/upload/drive/v3/files')) {
+    const meta = JSON.parse(init.body as string) as {
+      name: string;
+      parents: string[];
+    };
+    if (meta.name === failOn) {
+      return {
+        ...json({ error: { message: 'backend error' } }),
+        ok: false,
+        status: 500,
+      };
+    }
+    pending = { name: meta.name, parent: meta.parents[0] };
     return json({}, { location: SESSION_URL });
   }
   if (u === SESSION_URL) {
     const n = nextId++;
+    if (pending) {
+      (stored[pending.parent] ??= []).push({
+        id: `FILE${n}`,
+        name: pending.name,
+      });
+    }
     return json({
       id: `FILE${n}`,
       name: `uploaded-${n}`,
@@ -108,6 +132,15 @@ globalThis.fetch = (async (
     });
   }
   if (u.includes('/files?') && u.includes('q=')) {
+    const q = new URL(u).searchParams.get('q') ?? '';
+    if (!q.includes('mimeType=')) {
+      const parent = /^'([^']+)' in parents/.exec(q)?.[1] ?? '';
+      return json({
+        files: (stored[parent] ?? []).filter((f) =>
+          q.includes(`name='${f.name}'`),
+        ),
+      });
+    }
     return json({
       files: existingSub
         ? [
@@ -162,6 +195,9 @@ beforeEach(() => {
   folderMime = 'application/vnd.google-apps.folder';
   existingSub = null;
   nextId = 1;
+  stored = {};
+  pending = null;
+  failOn = null;
   zip = join(work, 'entrega.zip');
   png = join(work, 'logo.png');
   writeFileSync(zip, 'PK-fake-zip-bytes');
@@ -215,6 +251,22 @@ describe('drive_upload — the gate', () => {
       confirm_token: token,
     });
     assert.match(out, /^REFUSED/);
+  });
+
+  it('one yes uploads once: replaying the token is refused', async () => {
+    const token = tokenIn(await upload({ files: [zip], folder: FOLDER }));
+    const args = { files: [zip], folder: FOLDER, confirm_token: token };
+    assert.match(await upload(args), /^UPLOADED/);
+    calls = [];
+    assert.match(await upload(args), /^REFUSED/);
+    assert.equal(writes().length, 0);
+  });
+
+  it('the preview says when a file with that name is already there', async () => {
+    stored[FOLDER] = [{ id: 'OLD1', name: 'entrega.zip' }];
+    const out = await upload({ files: [zip, png], folder: FOLDER });
+    assert.match(out, /entrega\.zip .*already there; this adds another copy/);
+    assert.doesNotMatch(out, /logo\.png .*already there/);
   });
 
   it('a folder URL variant resolves to the same token as the bare id', async () => {
@@ -283,12 +335,61 @@ describe('drive_upload — local file guards', () => {
     'my-service-account-key.json',
     'token.json',
     'token-refresh.json',
+    'client_secret_123-abc.apps.googleusercontent.com.json',
+    'my-project-4f3a2b1c0d9e.json',
+    'AuthKey_ABC123.p8',
+    'server.ppk',
+    'release.jks',
+    'release.keystore',
+    'claves.kdbx',
+    'secrets.gpg',
+    'terraform.tfstate',
+    'terraform.tfstate.backup',
   ]) {
     it(`refuses the secret-looking name ${name}`, async () => {
       const f = join(work, name);
       writeFileSync(f, 'x');
       const out = await upload({ files: [f], folder: FOLDER });
       assert.match(out, /^ERROR: .*key or credential/);
+    });
+  }
+
+  for (const name of ['reporte-2026.json', 'datos-4f3a2b.json']) {
+    it(`accepts the ordinary name ${name}`, async () => {
+      const f = join(work, name);
+      writeFileSync(f, '{}');
+      const out = await upload({ files: [f], folder: FOLDER });
+      assert.match(out, /^PREVIEW/);
+    });
+  }
+
+  for (const variable of [
+    'GSHEETS_SERVICE_ACCOUNT_KEY',
+    'GSHEETS_MCP_CREDENTIALS',
+    'GOOGLE_APPLICATION_CREDENTIALS',
+  ]) {
+    it(`refuses the file ${variable} points at, whatever its name`, async () => {
+      const key = join(work, 'innocent-name.json');
+      const hard = join(work, 'hard-link.json');
+      writeFileSync(key, '{}');
+      rmSync(hard, { force: true });
+      linkSync(key, hard);
+      // Loaded before the variable is set: with the OAuth variables above, a
+      // service-account key on top would be refused as ambiguous.
+      await upload({ files: [zip], folder: FOLDER });
+      calls = [];
+      const previous = process.env[variable];
+      process.env[variable] = key;
+      try {
+        for (const f of [key, hard]) {
+          const out = await upload({ files: [f], folder: FOLDER });
+          assert.match(out, /^ERROR: .*credential file this connector/);
+        }
+        assert.equal(calls.length, 0, 'no network call before the guard');
+      } finally {
+        if (previous === undefined) delete process.env[variable];
+        else process.env[variable] = previous;
+      }
     });
   }
 
@@ -373,10 +474,7 @@ describe('drive_upload — phase 2', () => {
     );
 
     assert.match(out, /^UPLOADED — 1 file/);
-    assert.match(
-      out,
-      new RegExp(`^folder: ${FOLDER_URL.replace(/\//g, '\\/')}$`, 'm'),
-    );
+    assert.ok(out.split('\n').includes(`folder: ${FOLDER_URL}`));
     assert.match(
       out,
       /id: FILE1 {2}link: https:\/\/drive\.google\.com\/file\/d\/FILE1\/view/,
@@ -467,6 +565,21 @@ describe('drive_upload — phase 2', () => {
       out,
       /^folder: https:\/\/drive\.google\.com\/drive\/folders\/EXISTINGSUB12345$/m,
     );
+  });
+
+  it('a partial upload lists what is left, and its token is spent', async () => {
+    failOn = 'logo.png';
+    const token = tokenIn(await upload({ files: [zip, png], folder: FOLDER }));
+    const args = { files: [zip, png], folder: FOLDER, confirm_token: token };
+    const out = await upload(args);
+    assert.match(out, /^PARTIAL — 1 of 2 uploaded/);
+    const left = out.slice(out.indexOf('Still to upload:'));
+    assert.match(left, /logo\.png/);
+    assert.doesNotMatch(left, /entrega\.zip/);
+    failOn = null;
+    calls = [];
+    assert.match(await upload(args), /^REFUSED/);
+    assert.equal(writes().length, 0, 'no duplicate of the first file');
   });
 
   it('writes one audit line per file to the shared write log', async () => {

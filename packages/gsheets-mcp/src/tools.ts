@@ -37,6 +37,7 @@ import {
   appendRows,
   FOLDER_MIME,
   createFolder,
+  findFilesNamed,
   findSubfolder,
   getFileMeta,
   humanSize,
@@ -842,8 +843,16 @@ export function registerTools(server: McpServer): void {
             `"${dest.name}" is not a Drive folder (it is ${dest.mimeType}). Pass a folder id or URL.`,
           );
         }
-        const token = uploadToken(folderId, sub, local);
         const existing = sub ? await findSubfolder(folderId, sub) : null;
+        // A subfolder still to be created has nothing in it.
+        const alreadyThere =
+          sub && !existing
+            ? []
+            : await findFilesNamed(
+                existing?.id ?? folderId,
+                local.map((f) => f.name),
+              );
+        const token = uploadToken(folderId, sub, local, alreadyThere);
 
         if (!confirm_token) {
           const total = local.reduce((n, f) => n + f.size, 0);
@@ -862,7 +871,11 @@ export function registerTools(server: McpServer): void {
               '',
               `files (${local.length}, ${humanSize(total)} in total):`,
               ...local.map(
-                (f) => `  ${f.name}  ${humanSize(f.size)}  ${f.mime}`,
+                (f) =>
+                  `  ${f.name}  ${humanSize(f.size)}  ${f.mime}` +
+                  (alreadyThere.some((e) => e.name === f.name)
+                    ? '  (a file with this name is already there; this adds another copy)'
+                    : ''),
               ),
               '',
               `confirm_token: ${token}`,
@@ -879,8 +892,9 @@ export function registerTools(server: McpServer): void {
             [
               'REFUSED — the confirmation does not match the request as it stands now.',
               '',
-              'Either the arguments changed since the preview, or one of the files was modified. ' +
-                'Nothing was uploaded.',
+              'Either the arguments changed since the preview, one of the files was modified, or ' +
+                'files with these names reached the destination in the meantime (for example, ' +
+                'because this upload already ran). Nothing was uploaded.',
               '',
               `new confirm_token: ${token}`,
               '',
@@ -928,7 +942,9 @@ export function registerTools(server: McpServer): void {
               ? [
                   '',
                   `FAILED on ${failure}`,
-                  'The files listed above are already in Drive; the rest were not attempted.',
+                  'The files listed above are already in Drive. Still to upload:',
+                  ...local.slice(done.length).map((f) => `  ${f.path}`),
+                  'To finish, start again without confirm_token and pass ONLY those files.',
                 ]
               : []),
           ].join('\n'),

@@ -36,7 +36,7 @@ import {
 import { homedir } from 'node:os';
 import { basename, isAbsolute, sep } from 'node:path';
 
-import { authHeaders, credentialIdentity } from './auth';
+import { authHeaders, credentialFilePaths, credentialIdentity } from './auth';
 
 const SHEETS_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE_BASE = 'https://www.googleapis.com/drive/v3/files';
@@ -765,12 +765,37 @@ const SECRET_NAME_PATTERNS: RegExp[] = [
   /\.key$/i,
   /\.p12$/i,
   /\.pfx$/i,
+  /\.p8$/i,
+  /\.ppk$/i,
+  /\.jks$/i,
+  /\.keystore$/i,
+  /\.kdbx$/i,
+  /\.gpg$/i,
+  /\.tfstate(\.backup)?$/i,
   /^id_rsa/i,
   /^id_ed25519/i,
   /^credentials.*\.json$/i,
   /service-account.*\.json$/i,
   /^token.*\.json$/i,
+  // Google's default download names: an OAuth client, and a service-account key
+  // (<project>-<first 12 hex digits of the key id>.json).
+  /^client_secret.*\.json$/i,
+  /-[0-9a-f]{12}\.json$/i,
 ];
+
+/** Whether `st` is one of the files this connector reads its own credential
+ *  from. Compared by device and inode, not by path, so a symlink, a hard link
+ *  or a different letter case on macOS does not hide it. */
+function isOwnCredentialFile(st: { dev: number; ino: number }): boolean {
+  return credentialFilePaths().some((p) => {
+    try {
+      const own = statSync(p);
+      return own.dev === st.dev && own.ino === st.ino;
+    } catch {
+      return false; // not there: nothing to protect
+    }
+  });
+}
 
 export function mimeForName(name: string): string {
   const ext = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase();
@@ -842,6 +867,12 @@ export function inspectLocalFile(input: string): LocalFile {
     );
   }
   const st = statSync(real);
+  if (isOwnCredentialFile(st)) {
+    throw new SheetsApiError(
+      400,
+      `Refusing "${name}": it is a credential file this connector is configured with, and is never uploaded.`,
+    );
+  }
   if (!st.isFile()) {
     throw new SheetsApiError(
       400,
@@ -882,20 +913,51 @@ export function inspectLocalFiles(paths: string[]): LocalFile[] {
   return files;
 }
 
-/** The confirmation token for an upload. Same helper as the sheet writes: the
+/** The confirmation token for an upload. Same helper as the sheet writes. The
  *  "current state" it binds to is each file's path, size and mtime, so a file
- *  edited after the preview invalidates the confirmation. */
+ *  edited after the preview invalidates the confirmation, plus the files with
+ *  those names already in the destination. Our own upload changes that second
+ *  part, so one "yes" cannot be replayed to upload the same files again. */
 export function uploadToken(
   folderId: string,
   subfolder: string | undefined,
   files: LocalFile[],
+  alreadyThere: Array<{ id: string }>,
 ): string {
   return editToken(
     folderId,
     'drive_upload',
-    files.map((f) => ({ path: f.path, size: f.size, mtimeMs: f.mtimeMs })),
+    {
+      files: files.map((f) => ({
+        path: f.path,
+        size: f.size,
+        mtimeMs: f.mtimeMs,
+      })),
+      alreadyThere: alreadyThere.map((f) => f.id).sort(),
+    },
     subfolder ?? null,
   );
+}
+
+/** The non-trashed files directly inside `parentId` that carry one of `names`. */
+export async function findFilesNamed(
+  parentId: string,
+  names: string[],
+): Promise<Array<{ id: string; name: string }>> {
+  const byName = [...new Set(names)]
+    .map((n) => `name='${escapeDriveQuery(n)}'`)
+    .join(' or ');
+  const params = new URLSearchParams({
+    q: `'${escapeDriveQuery(parentId)}' in parents and trashed=false and (${byName})`,
+    pageSize: '1000',
+    fields: 'files(id,name)',
+    supportsAllDrives: 'true',
+    includeItemsFromAllDrives: 'true',
+  });
+  const data = await callGoogle<{
+    files?: Array<{ id: string; name: string }>;
+  }>(`${DRIVE_BASE}?${params.toString()}`);
+  return data.files ?? [];
 }
 
 /** A non-trashed folder called exactly `name` directly inside `parentId`. */

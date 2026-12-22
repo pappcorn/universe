@@ -120,9 +120,13 @@ folder and returns their links. It is two-phase, like every write:
      entrega.zip  id: <id>  link: https://drive.google.com/file/d/<id>/view
 ```
 
-The token is bound to the folder, the subfolder name and each file's path, size and
-modification time, so changing a file after the preview invalidates the confirmation. Each
-uploaded file is appended to the same `writes.jsonl` audit log as the sheet writes. The
+The token is bound to the folder, the subfolder name, each file's path, size and
+modification time, and the files with those names already in the destination. So changing a
+file after the preview invalidates the confirmation, and so does the upload itself: one yes
+uploads once. If a file with the same name is already there, the preview says so (Drive keeps
+both). If an upload stops halfway, the answer lists the files still to send.
+
+Each uploaded file is appended to the same `writes.jsonl` audit log as the sheet writes. The
 destination must be a folder the signed-in account can write to; the connector needs no scope
 beyond `drive.file` and `drive.readonly`.
 
@@ -131,8 +135,15 @@ beyond `drive.file` and `drive.readonly`.
 - Paths must be absolute and resolve to a regular file (no directories or devices).
 - Nothing under a hidden path component is uploaded (`.ssh`, `.config`, `.env`, `.git`…),
   checked on the path as given and on where a symlink really points.
-- Key and credential names are refused: `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`,
-  `id_ed25519*`, `credentials*.json`, `*service-account*.json`, `token*.json`.
+- The files this connector reads its own credential from are refused, wherever they are and
+  whatever they are called: the default credential file and the ones named in
+  `$GSHEETS_MCP_CREDENTIALS`, `$GSHEETS_SERVICE_ACCOUNT_KEY` and
+  `$GOOGLE_APPLICATION_CREDENTIALS`.
+- Key and credential names are refused: `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.p8`, `*.ppk`,
+  `*.jks`, `*.keystore`, `*.kdbx`, `*.gpg`, `*.tfstate`, `id_rsa*`, `id_ed25519*`,
+  `credentials*.json`, `*service-account*.json`, `token*.json`, `client_secret*.json`, and
+  Google's default service-account key name (`<project>-<12 hex digits>.json`). This is a
+  check on names, not on contents: a key saved under another name is not recognised.
 - At most 20 files per call, 100 MB per file, 200 MB in total.
 
 ## About `.xlsx`
