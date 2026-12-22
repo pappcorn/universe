@@ -37,6 +37,12 @@
       "description": "Publish posts on X as your own account, via X's official API v2, and read its recent posts. Every post is previewed with X's own length count and its price, and confirmed. Requires your own X app with pay-per-use credits."
     },
     {
+      "name": "siigo-mcp",
+      "source": "./packages/siigo-mcp",
+      "version": "0.1.0",
+      "description": "Connect your agent to Siigo Nube (Colombia): look up and create third parties, and create sales invoices, purchase invoices, support documents, accounting journals and payment receipts through Siigo's official API. Every write is previewed and confirmed, checked for duplicates, and refused when the declared environment (sandbox or production) does not match the credential. Requires your own Siigo API credential."
+    },
+    {
       "name": "reminders-mcp",
       "source": "./packages/reminders-mcp",
       "version": "0.1.1",

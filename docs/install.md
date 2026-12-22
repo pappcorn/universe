@@ -14,6 +14,8 @@ Do the account setup first — the connector is useless without a credential:
   (no account: one macOS permission click)
 - **YouTube transcripts** → [setup-youtube.md](setup-youtube.md) (no account,
   nothing to set up)
+- **Siigo** (Colombia) → [setup-siigo.md](setup-siigo.md) (your company's own
+  API credential; try Siigo's sandbox first)
 
 Then pick a path below. On **Claude Desktop or Cowork**, a connector that ships
 a one-click extension is easiest through [the extension](#claude-desktop-and-cowork--one-click-extension-mcpb).
@@ -204,6 +206,7 @@ npx -y -p @pappcorn/gmail-mcp    pappcorn-gmail    whoami
 npx -y -p @pappcorn/whatsapp-mcp pappcorn-whatsapp whoami
 npx -y -p @pappcorn/linkedin-mcp pappcorn-linkedin whoami
 npx -y -p @pappcorn/x-mcp        pappcorn-x        whoami
+npx -y -p @pappcorn/siigo-mcp    pappcorn-siigo    whoami
 npx -y -p @pappcorn/reminders-mcp pappcorn-reminders whoami   # macOS
 ```
 
@@ -312,6 +315,17 @@ Useful when running from source or scripting.
 | `X_USERNAME`                                            | The handle the connector must post as. Default: the one the setup recorded.           |
 | `X_MCP_CACHE_DIR`                                       | Where renewed tokens are kept. Default `~/.cache/pappcorn/x-mcp`.                     |
 | `X_MCP_LOG_DIR`                                         | Where the local log of published posts goes. Default `~/.local/state/pappcorn/x-mcp`. |
+
+**Siigo** — read from the process environment only (no `.env` search).
+
+| Variable                              | Purpose                                                                                              |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `SIIGO_ENVIRONMENT`                   | `sandbox` or `production`. Required, here or in the credential file. Checked against the credential. |
+| `SIIGO_USERNAME` + `SIIGO_ACCESS_KEY` | The API credential supplied directly. Takes precedence over the file.                                |
+| `SIIGO_MCP_CREDENTIALS`               | Path to the credential file. Default `~/.config/pappcorn/siigo-mcp/credentials.json`.                |
+| `SIIGO_MCP_STATE_DIR`                 | Where the ledger of created documents lives. Default `~/.local/state/pappcorn/siigo-mcp`.            |
+| `SIIGO_MCP_RATE_PER_MINUTE`           | Requests a minute, capped at Siigo's limit for the environment (100, or 10 in the sandbox).          |
+| `SIIGO_MCP_DUPLICATE_SCAN_PAGES`      | Pages of 100 recent documents scanned for a duplicate. Default 3; 0 turns the scan off.              |
 
 **Apple Reminders** — read from the process environment only. Nothing is required.
 
