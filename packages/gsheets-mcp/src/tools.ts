@@ -909,26 +909,30 @@ export function registerTools(server: McpServer): void {
           : dest;
         const targetId = sub ? target.id : folderId;
         const done: UploadedFile[] = [];
+        const audits: Array<ReturnType<typeof logUpload>> = [];
         let failure: string | undefined;
         for (const f of local) {
           try {
             const up = await uploadFile(f, targetId);
             done.push(up);
-            logUpload({
-              folderId,
-              parentId: targetId,
-              localPath: f.path,
-              name: up.name,
-              size: f.size,
-              mime: f.mime,
-              driveId: up.id,
-              url: up.url,
-            });
+            audits.push(
+              logUpload({
+                folderId,
+                parentId: targetId,
+                localPath: f.path,
+                name: up.name,
+                size: f.size,
+                mime: f.mime,
+                driveId: up.id,
+                url: up.url,
+              }),
+            );
           } catch (err) {
             failure = `${f.name}: ${err instanceof Error ? err.message : String(err)}`;
             break;
           }
         }
+        const failedLogs = audits.filter((a) => !a.logged);
         return ok(
           [
             failure
@@ -938,6 +942,13 @@ export function registerTools(server: McpServer): void {
             `folder: ${target.url}`,
             '',
             ...done.map((d) => `${d.name}  id: ${d.id}  link: ${d.url}`),
+            ...(failedLogs.length
+              ? [
+                  `WARNING: ${failedLogs.length} audit-log entr(ies) could not be written (${failedLogs[0].error})`,
+                ]
+              : audits.length
+                ? [`logged to ${audits[0].path}`]
+                : []),
             ...(failure
               ? [
                   '',

@@ -37519,6 +37519,14 @@ async function createFolder(parentId, name) {
     throw quotaHint(err);
   }
 }
+function isGoogleApiUrl(url2) {
+  try {
+    const { protocol, hostname: hostname3 } = new URL(url2);
+    return protocol === "https:" && hostname3.endsWith(".googleapis.com");
+  } catch {
+    return false;
+  }
+}
 async function uploadFile(file2, parentId) {
   try {
     const params = new URLSearchParams({
@@ -37545,6 +37553,12 @@ async function uploadFile(file2, parentId) {
       throw new SheetsApiError(
         502,
         "Drive did not return an upload session URL for the resumable upload."
+      );
+    }
+    if (!isGoogleApiUrl(location)) {
+      throw new SheetsApiError(
+        502,
+        "The upload session URL is not on googleapis.com, so the file was not sent."
       );
     }
     const put = await fetch(location, {
@@ -38183,26 +38197,30 @@ function registerTools(server) {
         const target = sub ? existing ?? await createFolder(folderId, sub) : dest;
         const targetId = sub ? target.id : folderId;
         const done = [];
+        const audits = [];
         let failure2;
         for (const f of local) {
           try {
             const up = await uploadFile(f, targetId);
             done.push(up);
-            logUpload({
-              folderId,
-              parentId: targetId,
-              localPath: f.path,
-              name: up.name,
-              size: f.size,
-              mime: f.mime,
-              driveId: up.id,
-              url: up.url
-            });
+            audits.push(
+              logUpload({
+                folderId,
+                parentId: targetId,
+                localPath: f.path,
+                name: up.name,
+                size: f.size,
+                mime: f.mime,
+                driveId: up.id,
+                url: up.url
+              })
+            );
           } catch (err) {
             failure2 = `${f.name}: ${err instanceof Error ? err.message : String(err)}`;
             break;
           }
         }
+        const failedLogs = audits.filter((a) => !a.logged);
         return ok(
           [
             failure2 ? `PARTIAL \u2014 ${done.length} of ${local.length} uploaded` : `UPLOADED \u2014 ${done.length} file${done.length === 1 ? "" : "s"}`,
@@ -38210,6 +38228,9 @@ function registerTools(server) {
             `folder: ${target.url}`,
             "",
             ...done.map((d) => `${d.name}  id: ${d.id}  link: ${d.url}`),
+            ...failedLogs.length ? [
+              `WARNING: ${failedLogs.length} audit-log entr(ies) could not be written (${failedLogs[0].error})`
+            ] : audits.length ? [`logged to ${audits[0].path}`] : [],
             ...failure2 ? [
               "",
               `FAILED on ${failure2}`,

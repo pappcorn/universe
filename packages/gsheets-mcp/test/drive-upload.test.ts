@@ -32,7 +32,8 @@ process.env.GSHEETS_MCP_LOG_DIR = logDir;
 const FOLDER = '1AbCdEfGhIjKlMnOpQrStUvWxYz';
 const FOLDER_URL = `https://drive.google.com/drive/folders/${FOLDER}`;
 const SUB_ID = 'SUBFOLDERID12345';
-const SESSION_URL = 'https://upload.example.test/session/abc';
+const SESSION_URL = 'https://www.googleapis.com/upload-session/abc';
+let sessionUrl = SESSION_URL;
 
 // ── The pretend Drive ─────────────────────────────────────────────────────────
 interface Call {
@@ -95,7 +96,7 @@ globalThis.fetch = (async (
       };
     }
     pending = { name: meta.name, parent: meta.parents[0] };
-    return json({}, { location: SESSION_URL });
+    return json({}, { location: sessionUrl });
   }
   if (u === SESSION_URL) {
     const n = nextId++;
@@ -198,6 +199,7 @@ beforeEach(() => {
   stored = {};
   pending = null;
   failOn = null;
+  sessionUrl = SESSION_URL;
   zip = join(work, 'entrega.zip');
   png = join(work, 'logo.png');
   writeFileSync(zip, 'PK-fake-zip-bytes');
@@ -580,6 +582,46 @@ describe('drive_upload — phase 2', () => {
     calls = [];
     assert.match(await upload(args), /^REFUSED/);
     assert.equal(writes().length, 0, 'no duplicate of the first file');
+  });
+
+  for (const url of [
+    'https://upload.example.test/session/abc',
+    'https://googleapis.com.example.test/session/abc',
+    'http://www.googleapis.com/upload-session/abc',
+  ]) {
+    it(`never sends the file or the token to ${url}`, async () => {
+      const token = tokenIn(await upload({ files: [zip], folder: FOLDER }));
+      sessionUrl = url;
+      const out = await upload({
+        files: [zip],
+        folder: FOLDER,
+        confirm_token: token,
+      });
+      assert.match(out, /^PARTIAL — 0 of 1 uploaded/);
+      assert.match(out, /not on googleapis\.com/);
+      assert.equal(calls.filter((c) => c.method === 'PUT').length, 0);
+    });
+  }
+
+  it('says so when the audit log cannot be written', async () => {
+    const log = join(logDir, 'writes.jsonl');
+    rmSync(log, { recursive: true, force: true });
+    mkdirSync(log, { recursive: true }); // a directory in the log's place
+    try {
+      const token = tokenIn(await upload({ files: [zip], folder: FOLDER }));
+      const out = await upload({
+        files: [zip],
+        folder: FOLDER,
+        confirm_token: token,
+      });
+      assert.match(out, /^UPLOADED — 1 file/);
+      assert.match(
+        out,
+        /WARNING: 1 audit-log entr\(ies\) could not be written/,
+      );
+    } finally {
+      rmSync(log, { recursive: true, force: true });
+    }
   });
 
   it('writes one audit line per file to the shared write log', async () => {

@@ -1041,6 +1041,17 @@ export async function createFolder(
   }
 }
 
+/** Whether an upload-session URL is Google's own. The bytes and the access
+ *  token go to that URL, so nothing else is accepted. */
+function isGoogleApiUrl(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === 'https:' && hostname.endsWith('.googleapis.com');
+  } catch {
+    return false;
+  }
+}
+
 export interface UploadedFile {
   id: string;
   name: string;
@@ -1079,6 +1090,12 @@ export async function uploadFile(
       throw new SheetsApiError(
         502,
         'Drive did not return an upload session URL for the resumable upload.',
+      );
+    }
+    if (!isGoogleApiUrl(location)) {
+      throw new SheetsApiError(
+        502,
+        'The upload session URL is not on googleapis.com, so the file was not sent.',
       );
     }
     const put = await fetch(location, {
