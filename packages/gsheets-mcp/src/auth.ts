@@ -110,6 +110,20 @@ export function credentialsPath(): string {
   return process.env.GSHEETS_MCP_CREDENTIALS || DEFAULT_CREDENTIALS_PATH;
 }
 
+/** Every file this connector may read a credential from, whichever one is in
+ *  use right now. drive_upload refuses them: a key file can live anywhere on
+ *  disk and be called anything, so its name alone does not give it away. */
+export function credentialFilePaths(
+  env: Record<string, string | undefined> = process.env,
+): string[] {
+  return [
+    DEFAULT_CREDENTIALS_PATH,
+    clean(env.GSHEETS_MCP_CREDENTIALS),
+    clean(env.GSHEETS_SERVICE_ACCOUNT_KEY),
+    clean(env.GOOGLE_APPLICATION_CREDENTIALS),
+  ].filter((p): p is string => Boolean(p));
+}
+
 const pretty = (path: string) => path.replace(homedir(), '~');
 
 // The single "no access" voice, so a misconfigured install always reads the

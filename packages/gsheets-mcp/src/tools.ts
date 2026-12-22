@@ -35,6 +35,18 @@ import {
   DEFAULT_MAX_MATCHES,
   MAX_READ_CELLS,
   appendRows,
+  FOLDER_MIME,
+  createFolder,
+  findFilesNamed,
+  findSubfolder,
+  getFileMeta,
+  humanSize,
+  inspectLocalFiles,
+  logUpload,
+  resolveFolderId,
+  uploadFile,
+  uploadToken,
+  type UploadedFile,
   batchRead,
   batchUpdate,
   columnLetter,
@@ -768,6 +780,184 @@ export function registerTools(server: McpServer): void {
             'The original .xlsx was not modified. From here on, edit this Sheet id — and if the ' +
               'file is one the team refreshes regularly, agree with them that the Sheet is now ' +
               'the live copy, so edits do not get lost on the next .xlsx upload.',
+          ].join('\n'),
+        );
+      } catch (err) {
+        return fail(err);
+      }
+    },
+  );
+
+  // ── drive_upload (two-phase) ──────────────────────────────────────────────
+  server.registerTool(
+    'drive_upload',
+    {
+      description:
+        'Upload local files (a ZIP, images, an Excel…) into a Google Drive folder and get back ' +
+        'shareable links. The files must already exist on this machine, at absolute paths. ' +
+        'TWO-PHASE BY DESIGN: call it without confirm_token to get a preview (destination, ' +
+        'subfolder, each file with size and type) and a token, show that to the human, and only ' +
+        'call again with the token once they say yes. A changed file invalidates the token. ' +
+        'Hidden paths (.ssh, .config, .env…), key/credential file names, files over 100 MB and ' +
+        'batches over 20 files or 200 MB are refused.',
+      inputSchema: {
+        files: z
+          .array(z.string())
+          .min(1)
+          .max(20)
+          .describe('Absolute local paths of the files to upload (1 to 20).'),
+        folder: z
+          .string()
+          .describe(
+            'Destination Drive folder: its id or URL (https://drive.google.com/drive/folders/<id>).',
+          ),
+        subfolder: z
+          .string()
+          .optional()
+          .describe(
+            'Name of a subfolder inside `folder` to put the files in. Reused if a folder with ' +
+              'exactly that name already exists there, created otherwise.',
+          ),
+        confirm_token: z
+          .string()
+          .optional()
+          .describe('The token from the preview call. Omit on the first call.'),
+      },
+    },
+    async ({ files, folder, subfolder, confirm_token }) => {
+      try {
+        const folderId = resolveFolderId(folder);
+        const sub = subfolder?.trim() || undefined;
+        if (subfolder !== undefined && !sub) {
+          throw new Error('`subfolder` is empty. Omit it or give it a name.');
+        }
+        if (sub && /[\\/]/.test(sub)) {
+          throw new Error(
+            '`subfolder` must be a single folder name, without slashes.',
+          );
+        }
+        const local = inspectLocalFiles(files);
+        const dest = await getFileMeta(folderId);
+        if (dest.mimeType !== FOLDER_MIME) {
+          throw new Error(
+            `"${dest.name}" is not a Drive folder (it is ${dest.mimeType}). Pass a folder id or URL.`,
+          );
+        }
+        const existing = sub ? await findSubfolder(folderId, sub) : null;
+        // A subfolder still to be created has nothing in it.
+        const alreadyThere =
+          sub && !existing
+            ? []
+            : await findFilesNamed(
+                existing?.id ?? folderId,
+                local.map((f) => f.name),
+              );
+        const token = uploadToken(folderId, sub, local, alreadyThere);
+
+        if (!confirm_token) {
+          const total = local.reduce((n, f) => n + f.size, 0);
+          return ok(
+            [
+              'PREVIEW — drive_upload',
+              '',
+              `destination: ${dest.name}  ${dest.url}`,
+              ...(sub
+                ? [
+                    existing
+                      ? `subfolder: "${sub}" already exists there and will be reused`
+                      : `subfolder: "${sub}" will be created`,
+                  ]
+                : []),
+              '',
+              `files (${local.length}, ${humanSize(total)} in total):`,
+              ...local.map(
+                (f) =>
+                  `  ${f.name}  ${humanSize(f.size)}  ${f.mime}` +
+                  (alreadyThere.some((e) => e.name === f.name)
+                    ? '  (a file with this name is already there; this adds another copy)'
+                    : ''),
+              ),
+              '',
+              `confirm_token: ${token}`,
+              '',
+              'This is a PREVIEW. Nothing has been uploaded. Show the destination and the files ' +
+                'above to the person you are working for, in their own words, and get an explicit ' +
+                'yes. Then call this tool again with the SAME arguments plus confirm_token to ' +
+                'actually upload. Do not confirm on their behalf.',
+            ].join('\n'),
+          );
+        }
+        if (confirm_token !== token) {
+          return ok(
+            [
+              'REFUSED — the confirmation does not match the request as it stands now.',
+              '',
+              'Either the arguments changed since the preview, one of the files was modified, or ' +
+                'files with these names reached the destination in the meantime (for example, ' +
+                'because this upload already ran). Nothing was uploaded.',
+              '',
+              `new confirm_token: ${token}`,
+              '',
+              'Call again without confirm_token to see the fresh preview, show it to the human ' +
+                'and get their yes again.',
+            ].join('\n'),
+          );
+        }
+
+        const target = sub
+          ? (existing ?? (await createFolder(folderId, sub)))
+          : dest;
+        const targetId = sub ? target.id : folderId;
+        const done: UploadedFile[] = [];
+        const audits: Array<ReturnType<typeof logUpload>> = [];
+        let failure: string | undefined;
+        for (const f of local) {
+          try {
+            const up = await uploadFile(f, targetId);
+            done.push(up);
+            audits.push(
+              logUpload({
+                folderId,
+                parentId: targetId,
+                localPath: f.path,
+                name: up.name,
+                size: f.size,
+                mime: f.mime,
+                driveId: up.id,
+                url: up.url,
+              }),
+            );
+          } catch (err) {
+            failure = `${f.name}: ${err instanceof Error ? err.message : String(err)}`;
+            break;
+          }
+        }
+        const failedLogs = audits.filter((a) => !a.logged);
+        return ok(
+          [
+            failure
+              ? `PARTIAL — ${done.length} of ${local.length} uploaded`
+              : `UPLOADED — ${done.length} file${done.length === 1 ? '' : 's'}`,
+            '',
+            `folder: ${target.url}`,
+            '',
+            ...done.map((d) => `${d.name}  id: ${d.id}  link: ${d.url}`),
+            ...(failedLogs.length
+              ? [
+                  `WARNING: ${failedLogs.length} audit-log entr(ies) could not be written (${failedLogs[0].error})`,
+                ]
+              : audits.length
+                ? [`logged to ${audits[0].path}`]
+                : []),
+            ...(failure
+              ? [
+                  '',
+                  `FAILED on ${failure}`,
+                  'The files listed above are already in Drive. Still to upload:',
+                  ...local.slice(done.length).map((f) => `  ${f.path}`),
+                  'To finish, start again without confirm_token and pass ONLY those files.',
+                ]
+              : []),
           ].join('\n'),
         );
       } catch (err) {

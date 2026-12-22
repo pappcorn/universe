@@ -26,6 +26,7 @@ can already reach.
 | `sheet_append`       | Add rows after the last used row                           | flat             |
 | `sheet_batch_update` | Several range edits, one atomic call, one confirmation     | flat             |
 | `sheet_import_xlsx`  | Convert an `.xlsx` in Drive into a native Sheet            | flat             |
+| `drive_upload`       | Upload local files into a Drive folder, get the links      | file sizes       |
 
 "Flat" means the same whether the spreadsheet has 40 rows or 400,000.
 
@@ -100,6 +101,50 @@ Every committed write is appended to a local audit log at
 Override the directory with `$GSHEETS_MCP_LOG_DIR`.
 
 ---
+
+## Uploading files: `drive_upload`
+
+`drive_upload` puts files that exist on this machine (a ZIP, images, an Excel) into a Drive
+folder and returns their links. It is two-phase, like every write:
+
+```
+1. drive_upload(files: ["/Users/ana/entrega.zip"], folder: "<folder url>", subfolder: "Pedido 42")
+   → PREVIEW: destination folder, whether "Pedido 42" will be created or reused,
+     each file with its size and type, and a confirm_token
+
+2. (the assistant shows that to you; you say yes)
+
+3. drive_upload(..., confirm_token: "<token>")
+   → UPLOADED
+     folder: https://drive.google.com/drive/folders/<id>
+     entrega.zip  id: <id>  link: https://drive.google.com/file/d/<id>/view
+```
+
+The token is bound to the folder, the subfolder name, each file's path, size and
+modification time, and the files with those names already in the destination. So changing a
+file after the preview invalidates the confirmation, and so does the upload itself: one yes
+uploads once. If a file with the same name is already there, the preview says so (Drive keeps
+both). If an upload stops halfway, the answer lists the files still to send.
+
+Each uploaded file is appended to the same `writes.jsonl` audit log as the sheet writes. The
+destination must be a folder the signed-in account can write to; the connector needs no scope
+beyond `drive.file` and `drive.readonly`.
+
+**Guards on local files** (checked in both phases, before anything leaves the machine):
+
+- Paths must be absolute and resolve to a regular file (no directories or devices).
+- Nothing under a hidden path component is uploaded (`.ssh`, `.config`, `.env`, `.git`…),
+  checked on the path as given and on where a symlink really points.
+- The files this connector reads its own credential from are refused, wherever they are and
+  whatever they are called: the default credential file and the ones named in
+  `$GSHEETS_MCP_CREDENTIALS`, `$GSHEETS_SERVICE_ACCOUNT_KEY` and
+  `$GOOGLE_APPLICATION_CREDENTIALS`.
+- Key and credential names are refused: `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.p8`, `*.ppk`,
+  `*.jks`, `*.keystore`, `*.kdbx`, `*.gpg`, `*.tfstate`, `id_rsa*`, `id_ed25519*`,
+  `credentials*.json`, `*service-account*.json`, `token*.json`, `client_secret*.json`, and
+  Google's default service-account key name (`<project>-<12 hex digits>.json`). This is a
+  check on names, not on contents: a key saved under another name is not recognised.
+- At most 20 files per call, 100 MB per file, 200 MB in total.
 
 ## About `.xlsx`
 
@@ -198,18 +243,20 @@ supported: the service account acts only as itself.
 
 ### Scopes
 
-| Scope            | Why                                                                                                       |
-| ---------------- | --------------------------------------------------------------------------------------------------------- |
-| `spreadsheets`   | Read and write the spreadsheets your account can already open. The one that does the work.                |
-| `drive.readonly` | Find spreadsheets by name; read an `.xlsx` before converting it.                                          |
-| `drive.file`     | Create the converted Sheet. Scoped to files this app creates — it can never touch the rest of your Drive. |
+| Scope            | Why                                                                                                                                            |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `spreadsheets`   | Read and write the spreadsheets your account can already open. The one that does the work.                                                     |
+| `drive.readonly` | Find spreadsheets by name; read an `.xlsx` before converting it.                                                                               |
+| `drive.file`     | Create the converted Sheet and the files `drive_upload` uploads. Scoped to files this app creates — it can never touch the rest of your Drive. |
 
-**Narrowing them:** if you always paste explicit spreadsheet links and never convert `.xlsx`,
+**Narrowing them:** if you always paste explicit spreadsheet links and never convert `.xlsx` or
+upload files,
 drop `drive.readonly` from both the consent screen and `SCOPES` in `src/auth.ts` and
 `scripts/mint-token.mjs`, and re-mint. Keep `drive.file`: the account check at mint time and
-`sheet_whoami` read Drive's `about` endpoint, which accepts it. You lose `sheet_locate` and
-`sheet_import_xlsx`; everything else keeps working — and the app no longer asks for a
-_restricted_ scope at all.
+`sheet_whoami` read Drive's `about` endpoint, which accepts it. You lose `sheet_locate`,
+`sheet_import_xlsx` and `drive_upload` into folders this app did not create (it has to see the
+folder first); everything else keeps working — and the app no longer asks for a _restricted_
+scope at all.
 
 ### Credentials
 

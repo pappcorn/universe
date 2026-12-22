@@ -1,6 +1,6 @@
 {
   "name": "@pappcorn/gsheets-mcp",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "MCP server for Google Sheets — inspect, search and EDIT spreadsheets shared with you, in place, without loading them into the context. Uses your own Google OAuth app or service account.",
   "license": "MIT",
   "repository": {

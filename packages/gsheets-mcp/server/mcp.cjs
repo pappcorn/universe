@@ -36659,6 +36659,7 @@ var StdioServerTransport = class {
 var import_node_crypto2 = require("node:crypto");
 var import_node_fs2 = require("node:fs");
 var import_node_os2 = require("node:os");
+var import_node_path = require("node:path");
 
 // src/auth.ts
 var import_node_fs = require("node:fs");
@@ -36679,6 +36680,14 @@ var SheetsAccessError = class extends Error {
     this.name = "SheetsAccessError";
   }
 };
+function credentialFilePaths(env = process.env) {
+  return [
+    DEFAULT_CREDENTIALS_PATH,
+    clean(env.GSHEETS_MCP_CREDENTIALS),
+    clean(env.GSHEETS_SERVICE_ACCOUNT_KEY),
+    clean(env.GOOGLE_APPLICATION_CREDENTIALS)
+  ].filter((p) => Boolean(p));
+}
 var pretty = (path) => path.replace((0, import_node_os.homedir)(), "~");
 function noAccessMessage(path) {
   return `No Google Sheets credential found. Either set GSHEETS_CLIENT_ID + GSHEETS_CLIENT_SECRET + GSHEETS_REFRESH_TOKEN in the environment, create ${pretty(path)} by running the one-time setup: \`npx -p @pappcorn/gsheets-mcp pappcorn-gsheets-setup --client <your-oauth-client.json>\`, or point GSHEETS_SERVICE_ACCOUNT_KEY at a service-account key file. Full walkthrough: README.md.`;
@@ -36942,6 +36951,21 @@ var SheetsApiError = class extends Error {
     this.status = status;
   }
 };
+async function googleError(res) {
+  const raw = await res.text();
+  let message = raw;
+  try {
+    message = JSON.parse(raw).error?.message ?? raw;
+  } catch {
+  }
+  if (res.status === 403) {
+    message += " (403 usually means the signed-in account does not have edit access to this file, or the Sheets/Drive API is not enabled on your Google Cloud project)";
+  }
+  if (res.status === 404) {
+    message += " (404 usually means the spreadsheet id is wrong, or the file was never shared with the signed-in account)";
+  }
+  return new SheetsApiError(res.status, message);
+}
 async function callGoogle(url2, init = {}) {
   const headers = await authHeaders({
     ...init.body !== void 0 ? { "Content-Type": "application/json" } : {},
@@ -36952,21 +36976,7 @@ async function callGoogle(url2, init = {}) {
     headers,
     ...init.body !== void 0 ? { body: JSON.stringify(init.body) } : {}
   });
-  if (!res.ok) {
-    const raw = await res.text();
-    let message = raw;
-    try {
-      message = JSON.parse(raw).error?.message ?? raw;
-    } catch {
-    }
-    if (res.status === 403) {
-      message += " (403 usually means the signed-in account does not have edit access to this file, or the Sheets/Drive API is not enabled on your Google Cloud project)";
-    }
-    if (res.status === 404) {
-      message += " (404 usually means the spreadsheet id is wrong, or the file was never shared with the signed-in account)";
-    }
-    throw new SheetsApiError(res.status, message);
-  }
+  if (!res.ok) throw await googleError(res);
   if (res.status === 204) return void 0;
   return await res.json();
 }
@@ -37280,6 +37290,317 @@ async function importXlsx(fileId, opts = {}) {
     modifiedTime: f.modifiedTime,
     url: f.webViewLink ?? `https://docs.google.com/spreadsheets/d/${f.id}/edit`
   };
+}
+var FOLDER_MIME = "application/vnd.google-apps.folder";
+var MAX_UPLOAD_FILES = 20;
+var MAX_FILE_BYTES = 100 * 1024 * 1024;
+var MAX_TOTAL_BYTES = 200 * 1024 * 1024;
+var MIME_BY_EXT = {
+  zip: "application/zip",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+  pdf: "application/pdf",
+  csv: "text/csv",
+  txt: "text/plain",
+  md: "text/markdown",
+  json: "application/json",
+  html: "text/html",
+  xlsx: XLSX_MIME,
+  xls: "application/vnd.ms-excel",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  mp4: "video/mp4",
+  mov: "video/quicktime"
+};
+var SECRET_NAME_PATTERNS = [
+  /\.pem$/i,
+  /\.key$/i,
+  /\.p12$/i,
+  /\.pfx$/i,
+  /\.p8$/i,
+  /\.ppk$/i,
+  /\.jks$/i,
+  /\.keystore$/i,
+  /\.kdbx$/i,
+  /\.gpg$/i,
+  /\.tfstate(\.backup)?$/i,
+  /^id_rsa/i,
+  /^id_ed25519/i,
+  /^credentials.*\.json$/i,
+  /service-account.*\.json$/i,
+  /^token.*\.json$/i,
+  // Google's default download names: an OAuth client, and a service-account key
+  // (<project>-<first 12 hex digits of the key id>.json).
+  /^client_secret.*\.json$/i,
+  /-[0-9a-f]{12}\.json$/i
+];
+function isOwnCredentialFile(st) {
+  return credentialFilePaths().some((p) => {
+    try {
+      const own2 = (0, import_node_fs2.statSync)(p);
+      return own2.dev === st.dev && own2.ino === st.ino;
+    } catch {
+      return false;
+    }
+  });
+}
+function mimeForName(name) {
+  const ext = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase();
+  return ext && MIME_BY_EXT[ext] || "application/octet-stream";
+}
+function humanSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+function resolveFolderId(input2) {
+  const trimmed = input2.trim();
+  const fromUrl = /\/folders\/([a-zA-Z0-9_-]{10,})/.exec(trimmed);
+  if (fromUrl) return fromUrl[1];
+  const openById = /[?&]id=([a-zA-Z0-9_-]{10,})/.exec(trimmed);
+  if (openById) return openById[1];
+  if (/^[a-zA-Z0-9_-]{10,}$/.test(trimmed)) return trimmed;
+  throw new SheetsApiError(
+    400,
+    `"${input2}" is not a Drive folder id or folder URL. Pass the id, or the full https://drive.google.com/drive/folders/<id> link.`
+  );
+}
+function inspectLocalFile(input2) {
+  if (!(0, import_node_path.isAbsolute)(input2)) {
+    throw new SheetsApiError(
+      400,
+      `"${input2}" is not an absolute path. Pass the full path of the file.`
+    );
+  }
+  let real;
+  try {
+    real = (0, import_node_fs2.realpathSync)(input2);
+  } catch {
+    throw new SheetsApiError(400, `"${input2}" does not exist.`);
+  }
+  for (const p of [input2, real]) {
+    const hidden = p.split(import_node_path.sep).find((c) => c.startsWith(".") && c !== "");
+    if (hidden !== void 0) {
+      throw new SheetsApiError(
+        400,
+        `Refusing "${input2}": the path goes through "${hidden}", a hidden file or folder. Hidden locations hold keys and configuration (.ssh, .config, .env, .git) and are never uploaded.`
+      );
+    }
+  }
+  const name = (0, import_node_path.basename)(real);
+  if (SECRET_NAME_PATTERNS.some((re) => re.test(name))) {
+    throw new SheetsApiError(
+      400,
+      `Refusing "${name}": the name looks like a key or credential file and is never uploaded.`
+    );
+  }
+  const st = (0, import_node_fs2.statSync)(real);
+  if (isOwnCredentialFile(st)) {
+    throw new SheetsApiError(
+      400,
+      `Refusing "${name}": it is a credential file this connector is configured with, and is never uploaded.`
+    );
+  }
+  if (!st.isFile()) {
+    throw new SheetsApiError(
+      400,
+      `"${input2}" is not a regular file (directories and devices cannot be uploaded). Zip a folder first if you need to send it.`
+    );
+  }
+  if (st.size > MAX_FILE_BYTES) {
+    throw new SheetsApiError(
+      400,
+      `"${name}" is ${humanSize(st.size)}; the limit is ${humanSize(MAX_FILE_BYTES)} per file.`
+    );
+  }
+  return {
+    path: real,
+    name,
+    size: st.size,
+    mtimeMs: st.mtimeMs,
+    mime: mimeForName(name)
+  };
+}
+function inspectLocalFiles(paths) {
+  if (paths.length === 0 || paths.length > MAX_UPLOAD_FILES) {
+    throw new SheetsApiError(
+      400,
+      `Pass between 1 and ${MAX_UPLOAD_FILES} files (got ${paths.length}).`
+    );
+  }
+  const files = paths.map(inspectLocalFile);
+  const total = files.reduce((n, f) => n + f.size, 0);
+  if (total > MAX_TOTAL_BYTES) {
+    throw new SheetsApiError(
+      400,
+      `The files add up to ${humanSize(total)}; the limit is ${humanSize(MAX_TOTAL_BYTES)} per call.`
+    );
+  }
+  return files;
+}
+function uploadToken(folderId, subfolder, files, alreadyThere) {
+  return editToken(
+    folderId,
+    "drive_upload",
+    {
+      files: files.map((f) => ({
+        path: f.path,
+        size: f.size,
+        mtimeMs: f.mtimeMs
+      })),
+      alreadyThere: alreadyThere.map((f) => f.id).sort()
+    },
+    subfolder ?? null
+  );
+}
+async function findFilesNamed(parentId, names) {
+  const byName = [...new Set(names)].map((n) => `name='${escapeDriveQuery(n)}'`).join(" or ");
+  const params = new URLSearchParams({
+    q: `'${escapeDriveQuery(parentId)}' in parents and trashed=false and (${byName})`,
+    pageSize: "1000",
+    fields: "files(id,name)",
+    supportsAllDrives: "true",
+    includeItemsFromAllDrives: "true"
+  });
+  const data = await callGoogle(`${DRIVE_BASE}?${params.toString()}`);
+  return data.files ?? [];
+}
+async function findSubfolder(parentId, name) {
+  const q = `'${escapeDriveQuery(parentId)}' in parents and mimeType='${FOLDER_MIME}' and name='${escapeDriveQuery(name)}' and trashed=false`;
+  const params = new URLSearchParams({
+    q,
+    pageSize: "1",
+    fields: "files(id,name,mimeType,webViewLink)",
+    supportsAllDrives: "true",
+    includeItemsFromAllDrives: "true"
+  });
+  const data = await callGoogle(`${DRIVE_BASE}?${params.toString()}`);
+  const f = data.files?.[0];
+  if (!f) return null;
+  return {
+    id: f.id,
+    name: f.name,
+    mimeType: f.mimeType,
+    url: f.webViewLink ?? `https://drive.google.com/drive/folders/${f.id}`
+  };
+}
+function quotaHint(err) {
+  if (err instanceof SheetsApiError && err.status === 403 && /quota/i.test(err.message) && credentialIdentity().kind === "service_account") {
+    return new SheetsApiError(
+      403,
+      "A service account has no Drive storage of its own, so it can only create files inside a shared drive. Pass a `folder` that lives in a shared drive the service account is a member of (Content manager or above)."
+    );
+  }
+  return err;
+}
+async function createFolder(parentId, name) {
+  try {
+    const f = await callGoogle(
+      `${DRIVE_BASE}?${new URLSearchParams({
+        fields: "id,name,mimeType,webViewLink",
+        supportsAllDrives: "true"
+      }).toString()}`,
+      {
+        method: "POST",
+        body: { name, mimeType: FOLDER_MIME, parents: [parentId] }
+      }
+    );
+    return {
+      id: f.id,
+      name: f.name,
+      mimeType: f.mimeType,
+      url: f.webViewLink ?? `https://drive.google.com/drive/folders/${f.id}`
+    };
+  } catch (err) {
+    throw quotaHint(err);
+  }
+}
+function isGoogleApiUrl(url2) {
+  try {
+    const { protocol, hostname: hostname3 } = new URL(url2);
+    return protocol === "https:" && hostname3.endsWith(".googleapis.com");
+  } catch {
+    return false;
+  }
+}
+async function uploadFile(file2, parentId) {
+  try {
+    const params = new URLSearchParams({
+      uploadType: "resumable",
+      supportsAllDrives: "true",
+      fields: "id,name,webViewLink"
+    });
+    const startHeaders = await authHeaders({
+      "Content-Type": "application/json; charset=UTF-8",
+      "X-Upload-Content-Type": file2.mime,
+      "X-Upload-Content-Length": String(file2.size)
+    });
+    const start = await fetch(
+      `https://www.googleapis.com/upload/drive/v3/files?${params.toString()}`,
+      {
+        method: "POST",
+        headers: startHeaders,
+        body: JSON.stringify({ name: file2.name, parents: [parentId] })
+      }
+    );
+    if (!start.ok) throw await googleError(start);
+    const location = start.headers.get("location");
+    if (!location) {
+      throw new SheetsApiError(
+        502,
+        "Drive did not return an upload session URL for the resumable upload."
+      );
+    }
+    if (!isGoogleApiUrl(location)) {
+      throw new SheetsApiError(
+        502,
+        "The upload session URL is not on googleapis.com, so the file was not sent."
+      );
+    }
+    const put = await fetch(location, {
+      method: "PUT",
+      headers: await authHeaders({
+        "Content-Type": file2.mime,
+        "Content-Length": String(file2.size)
+      }),
+      body: (0, import_node_fs2.readFileSync)(file2.path)
+    });
+    if (!put.ok) throw await googleError(put);
+    const f = await put.json();
+    return {
+      id: f.id,
+      name: f.name,
+      url: f.webViewLink ?? `https://drive.google.com/file/d/${f.id}/view`
+    };
+  } catch (err) {
+    throw quotaHint(err);
+  }
+}
+function logUpload(entry) {
+  try {
+    (0, import_node_fs2.mkdirSync)(LOG_DIR, { recursive: true });
+    (0, import_node_fs2.appendFileSync)(
+      LOG_PATH,
+      `${JSON.stringify({
+        at: (/* @__PURE__ */ new Date()).toISOString(),
+        type: "drive_upload",
+        ...entry
+      })}
+`,
+      { mode: 384 }
+    );
+    return { logged: true, path: LOG_PATH };
+  } catch (err) {
+    return {
+      logged: false,
+      path: LOG_PATH,
+      error: err instanceof Error ? err.message : String(err)
+    };
+  }
 }
 async function getAccountInfo() {
   const identity = credentialIdentity();
@@ -37798,10 +38119,136 @@ function registerTools(server) {
       }
     }
   );
+  server.registerTool(
+    "drive_upload",
+    {
+      description: "Upload local files (a ZIP, images, an Excel\u2026) into a Google Drive folder and get back shareable links. The files must already exist on this machine, at absolute paths. TWO-PHASE BY DESIGN: call it without confirm_token to get a preview (destination, subfolder, each file with size and type) and a token, show that to the human, and only call again with the token once they say yes. A changed file invalidates the token. Hidden paths (.ssh, .config, .env\u2026), key/credential file names, files over 100 MB and batches over 20 files or 200 MB are refused.",
+      inputSchema: {
+        files: external_exports.array(external_exports.string()).min(1).max(20).describe("Absolute local paths of the files to upload (1 to 20)."),
+        folder: external_exports.string().describe(
+          "Destination Drive folder: its id or URL (https://drive.google.com/drive/folders/<id>)."
+        ),
+        subfolder: external_exports.string().optional().describe(
+          "Name of a subfolder inside `folder` to put the files in. Reused if a folder with exactly that name already exists there, created otherwise."
+        ),
+        confirm_token: external_exports.string().optional().describe("The token from the preview call. Omit on the first call.")
+      }
+    },
+    async ({ files, folder, subfolder, confirm_token }) => {
+      try {
+        const folderId = resolveFolderId(folder);
+        const sub = subfolder?.trim() || void 0;
+        if (subfolder !== void 0 && !sub) {
+          throw new Error("`subfolder` is empty. Omit it or give it a name.");
+        }
+        if (sub && /[\\/]/.test(sub)) {
+          throw new Error(
+            "`subfolder` must be a single folder name, without slashes."
+          );
+        }
+        const local = inspectLocalFiles(files);
+        const dest = await getFileMeta(folderId);
+        if (dest.mimeType !== FOLDER_MIME) {
+          throw new Error(
+            `"${dest.name}" is not a Drive folder (it is ${dest.mimeType}). Pass a folder id or URL.`
+          );
+        }
+        const existing = sub ? await findSubfolder(folderId, sub) : null;
+        const alreadyThere = sub && !existing ? [] : await findFilesNamed(
+          existing?.id ?? folderId,
+          local.map((f) => f.name)
+        );
+        const token = uploadToken(folderId, sub, local, alreadyThere);
+        if (!confirm_token) {
+          const total = local.reduce((n, f) => n + f.size, 0);
+          return ok(
+            [
+              "PREVIEW \u2014 drive_upload",
+              "",
+              `destination: ${dest.name}  ${dest.url}`,
+              ...sub ? [
+                existing ? `subfolder: "${sub}" already exists there and will be reused` : `subfolder: "${sub}" will be created`
+              ] : [],
+              "",
+              `files (${local.length}, ${humanSize(total)} in total):`,
+              ...local.map(
+                (f) => `  ${f.name}  ${humanSize(f.size)}  ${f.mime}` + (alreadyThere.some((e) => e.name === f.name) ? "  (a file with this name is already there; this adds another copy)" : "")
+              ),
+              "",
+              `confirm_token: ${token}`,
+              "",
+              "This is a PREVIEW. Nothing has been uploaded. Show the destination and the files above to the person you are working for, in their own words, and get an explicit yes. Then call this tool again with the SAME arguments plus confirm_token to actually upload. Do not confirm on their behalf."
+            ].join("\n")
+          );
+        }
+        if (confirm_token !== token) {
+          return ok(
+            [
+              "REFUSED \u2014 the confirmation does not match the request as it stands now.",
+              "",
+              "Either the arguments changed since the preview, one of the files was modified, or files with these names reached the destination in the meantime (for example, because this upload already ran). Nothing was uploaded.",
+              "",
+              `new confirm_token: ${token}`,
+              "",
+              "Call again without confirm_token to see the fresh preview, show it to the human and get their yes again."
+            ].join("\n")
+          );
+        }
+        const target = sub ? existing ?? await createFolder(folderId, sub) : dest;
+        const targetId = sub ? target.id : folderId;
+        const done = [];
+        const audits = [];
+        let failure2;
+        for (const f of local) {
+          try {
+            const up = await uploadFile(f, targetId);
+            done.push(up);
+            audits.push(
+              logUpload({
+                folderId,
+                parentId: targetId,
+                localPath: f.path,
+                name: up.name,
+                size: f.size,
+                mime: f.mime,
+                driveId: up.id,
+                url: up.url
+              })
+            );
+          } catch (err) {
+            failure2 = `${f.name}: ${err instanceof Error ? err.message : String(err)}`;
+            break;
+          }
+        }
+        const failedLogs = audits.filter((a) => !a.logged);
+        return ok(
+          [
+            failure2 ? `PARTIAL \u2014 ${done.length} of ${local.length} uploaded` : `UPLOADED \u2014 ${done.length} file${done.length === 1 ? "" : "s"}`,
+            "",
+            `folder: ${target.url}`,
+            "",
+            ...done.map((d) => `${d.name}  id: ${d.id}  link: ${d.url}`),
+            ...failedLogs.length ? [
+              `WARNING: ${failedLogs.length} audit-log entr(ies) could not be written (${failedLogs[0].error})`
+            ] : audits.length ? [`logged to ${audits[0].path}`] : [],
+            ...failure2 ? [
+              "",
+              `FAILED on ${failure2}`,
+              "The files listed above are already in Drive. Still to upload:",
+              ...local.slice(done.length).map((f) => `  ${f.path}`),
+              "To finish, start again without confirm_token and pass ONLY those files."
+            ] : []
+          ].join("\n")
+        );
+      } catch (err) {
+        return fail(err);
+      }
+    }
+  );
 }
 
 // src/version.ts
-var VERSION = "0.2.2";
+var VERSION = "0.3.0";
 
 // src/mcp.ts
 async function main() {

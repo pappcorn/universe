@@ -26,10 +26,17 @@
 // callers can rely on try/catch.
 
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
+import { basename, isAbsolute, sep } from 'node:path';
 
-import { authHeaders, credentialIdentity } from './auth';
+import { authHeaders, credentialFilePaths, credentialIdentity } from './auth';
 
 const SHEETS_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE_BASE = 'https://www.googleapis.com/drive/v3/files';
@@ -57,6 +64,31 @@ export class SheetsApiError extends Error {
   }
 }
 
+/** Turn a failed Google response into a SheetsApiError with Google's own message
+ *  plus a hint for the two statuses people hit most. */
+async function googleError(res: Response): Promise<SheetsApiError> {
+  const raw = await res.text();
+  let message = raw;
+  try {
+    message =
+      (JSON.parse(raw) as { error?: { message?: string } }).error?.message ??
+      raw;
+  } catch {
+    // non-JSON error body — keep the raw text
+  }
+  if (res.status === 403) {
+    message +=
+      ' (403 usually means the signed-in account does not have edit access to this file, ' +
+      'or the Sheets/Drive API is not enabled on your Google Cloud project)';
+  }
+  if (res.status === 404) {
+    message +=
+      ' (404 usually means the spreadsheet id is wrong, or the file was never shared with ' +
+      'the signed-in account)';
+  }
+  return new SheetsApiError(res.status, message);
+}
+
 async function callGoogle<T>(
   url: string,
   init: {
@@ -74,28 +106,7 @@ async function callGoogle<T>(
     headers,
     ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
   });
-  if (!res.ok) {
-    const raw = await res.text();
-    let message = raw;
-    try {
-      message =
-        (JSON.parse(raw) as { error?: { message?: string } }).error?.message ??
-        raw;
-    } catch {
-      // non-JSON error body — keep the raw text
-    }
-    if (res.status === 403) {
-      message +=
-        ' (403 usually means the signed-in account does not have edit access to this file, ' +
-        'or the Sheets/Drive API is not enabled on your Google Cloud project)';
-    }
-    if (res.status === 404) {
-      message +=
-        ' (404 usually means the spreadsheet id is wrong, or the file was never shared with ' +
-        'the signed-in account)';
-    }
-    throw new SheetsApiError(res.status, message);
-  }
+  if (!res.ok) throw await googleError(res);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
@@ -714,6 +725,434 @@ export async function importXlsx(
     modifiedTime: f.modifiedTime,
     url: f.webViewLink ?? `https://docs.google.com/spreadsheets/d/${f.id}/edit`,
   };
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Drive — uploading local files into a folder
+// ──────────────────────────────────────────────────────────────────────────────
+
+export const FOLDER_MIME = 'application/vnd.google-apps.folder';
+export const MAX_UPLOAD_FILES = 20;
+export const MAX_FILE_BYTES = 100 * 1024 * 1024;
+export const MAX_TOTAL_BYTES = 200 * 1024 * 1024;
+
+const MIME_BY_EXT: Record<string, string> = {
+  zip: 'application/zip',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  svg: 'image/svg+xml',
+  pdf: 'application/pdf',
+  csv: 'text/csv',
+  txt: 'text/plain',
+  md: 'text/markdown',
+  json: 'application/json',
+  html: 'text/html',
+  xlsx: XLSX_MIME,
+  xls: 'application/vnd.ms-excel',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+};
+
+/** File names that look like keys or credentials. Matched on the basename,
+ *  case-insensitively, in addition to the hidden-path rule. */
+const SECRET_NAME_PATTERNS: RegExp[] = [
+  /\.pem$/i,
+  /\.key$/i,
+  /\.p12$/i,
+  /\.pfx$/i,
+  /\.p8$/i,
+  /\.ppk$/i,
+  /\.jks$/i,
+  /\.keystore$/i,
+  /\.kdbx$/i,
+  /\.gpg$/i,
+  /\.tfstate(\.backup)?$/i,
+  /^id_rsa/i,
+  /^id_ed25519/i,
+  /^credentials.*\.json$/i,
+  /service-account.*\.json$/i,
+  /^token.*\.json$/i,
+  // Google's default download names: an OAuth client, and a service-account key
+  // (<project>-<first 12 hex digits of the key id>.json).
+  /^client_secret.*\.json$/i,
+  /-[0-9a-f]{12}\.json$/i,
+];
+
+/** Whether `st` is one of the files this connector reads its own credential
+ *  from. Compared by device and inode, not by path, so a symlink, a hard link
+ *  or a different letter case on macOS does not hide it. */
+function isOwnCredentialFile(st: { dev: number; ino: number }): boolean {
+  return credentialFilePaths().some((p) => {
+    try {
+      const own = statSync(p);
+      return own.dev === st.dev && own.ino === st.ino;
+    } catch {
+      return false; // not there: nothing to protect
+    }
+  });
+}
+
+export function mimeForName(name: string): string {
+  const ext = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase();
+  return (ext && MIME_BY_EXT[ext]) || 'application/octet-stream';
+}
+
+export function humanSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Accept a bare folder id, or any folder URL a human is likely to paste
+ *  (`/drive/folders/<id>`, `/drive/u/0/folders/<id>?usp=...`, `?id=<id>`). */
+export function resolveFolderId(input: string): string {
+  const trimmed = input.trim();
+  const fromUrl = /\/folders\/([a-zA-Z0-9_-]{10,})/.exec(trimmed);
+  if (fromUrl) return fromUrl[1];
+  const openById = /[?&]id=([a-zA-Z0-9_-]{10,})/.exec(trimmed);
+  if (openById) return openById[1];
+  if (/^[a-zA-Z0-9_-]{10,}$/.test(trimmed)) return trimmed;
+  throw new SheetsApiError(
+    400,
+    `"${input}" is not a Drive folder id or folder URL. Pass the id, or the full ` +
+      'https://drive.google.com/drive/folders/<id> link.',
+  );
+}
+
+export interface LocalFile {
+  path: string;
+  name: string;
+  size: number;
+  mtimeMs: number;
+  mime: string;
+}
+
+/** Check one local path against every guard and describe it. Throws a clear
+ *  error and never reads the file's contents. */
+export function inspectLocalFile(input: string): LocalFile {
+  if (!isAbsolute(input)) {
+    throw new SheetsApiError(
+      400,
+      `"${input}" is not an absolute path. Pass the full path of the file.`,
+    );
+  }
+  let real: string;
+  try {
+    real = realpathSync(input);
+  } catch {
+    throw new SheetsApiError(400, `"${input}" does not exist.`);
+  }
+  // Hidden components are checked on the path as given AND on where it really
+  // points, so neither a dotted directory nor a symlink into one gets through.
+  for (const p of [input, real]) {
+    const hidden = p.split(sep).find((c) => c.startsWith('.') && c !== '');
+    if (hidden !== undefined) {
+      throw new SheetsApiError(
+        400,
+        `Refusing "${input}": the path goes through "${hidden}", a hidden file or folder. ` +
+          'Hidden locations hold keys and configuration (.ssh, .config, .env, .git) and are never uploaded.',
+      );
+    }
+  }
+  const name = basename(real);
+  if (SECRET_NAME_PATTERNS.some((re) => re.test(name))) {
+    throw new SheetsApiError(
+      400,
+      `Refusing "${name}": the name looks like a key or credential file and is never uploaded.`,
+    );
+  }
+  const st = statSync(real);
+  if (isOwnCredentialFile(st)) {
+    throw new SheetsApiError(
+      400,
+      `Refusing "${name}": it is a credential file this connector is configured with, and is never uploaded.`,
+    );
+  }
+  if (!st.isFile()) {
+    throw new SheetsApiError(
+      400,
+      `"${input}" is not a regular file (directories and devices cannot be uploaded). ` +
+        'Zip a folder first if you need to send it.',
+    );
+  }
+  if (st.size > MAX_FILE_BYTES) {
+    throw new SheetsApiError(
+      400,
+      `"${name}" is ${humanSize(st.size)}; the limit is ${humanSize(MAX_FILE_BYTES)} per file.`,
+    );
+  }
+  return {
+    path: real,
+    name,
+    size: st.size,
+    mtimeMs: st.mtimeMs,
+    mime: mimeForName(name),
+  };
+}
+
+export function inspectLocalFiles(paths: string[]): LocalFile[] {
+  if (paths.length === 0 || paths.length > MAX_UPLOAD_FILES) {
+    throw new SheetsApiError(
+      400,
+      `Pass between 1 and ${MAX_UPLOAD_FILES} files (got ${paths.length}).`,
+    );
+  }
+  const files = paths.map(inspectLocalFile);
+  const total = files.reduce((n, f) => n + f.size, 0);
+  if (total > MAX_TOTAL_BYTES) {
+    throw new SheetsApiError(
+      400,
+      `The files add up to ${humanSize(total)}; the limit is ${humanSize(MAX_TOTAL_BYTES)} per call.`,
+    );
+  }
+  return files;
+}
+
+/** The confirmation token for an upload. Same helper as the sheet writes. The
+ *  "current state" it binds to is each file's path, size and mtime, so a file
+ *  edited after the preview invalidates the confirmation, plus the files with
+ *  those names already in the destination. Our own upload changes that second
+ *  part, so one "yes" cannot be replayed to upload the same files again. */
+export function uploadToken(
+  folderId: string,
+  subfolder: string | undefined,
+  files: LocalFile[],
+  alreadyThere: Array<{ id: string }>,
+): string {
+  return editToken(
+    folderId,
+    'drive_upload',
+    {
+      files: files.map((f) => ({
+        path: f.path,
+        size: f.size,
+        mtimeMs: f.mtimeMs,
+      })),
+      alreadyThere: alreadyThere.map((f) => f.id).sort(),
+    },
+    subfolder ?? null,
+  );
+}
+
+/** The non-trashed files directly inside `parentId` that carry one of `names`. */
+export async function findFilesNamed(
+  parentId: string,
+  names: string[],
+): Promise<Array<{ id: string; name: string }>> {
+  const byName = [...new Set(names)]
+    .map((n) => `name='${escapeDriveQuery(n)}'`)
+    .join(' or ');
+  const params = new URLSearchParams({
+    q: `'${escapeDriveQuery(parentId)}' in parents and trashed=false and (${byName})`,
+    pageSize: '1000',
+    fields: 'files(id,name)',
+    supportsAllDrives: 'true',
+    includeItemsFromAllDrives: 'true',
+  });
+  const data = await callGoogle<{
+    files?: Array<{ id: string; name: string }>;
+  }>(`${DRIVE_BASE}?${params.toString()}`);
+  return data.files ?? [];
+}
+
+/** A non-trashed folder called exactly `name` directly inside `parentId`. */
+export async function findSubfolder(
+  parentId: string,
+  name: string,
+): Promise<DriveFile | null> {
+  const q =
+    `'${escapeDriveQuery(parentId)}' in parents and mimeType='${FOLDER_MIME}' ` +
+    `and name='${escapeDriveQuery(name)}' and trashed=false`;
+  const params = new URLSearchParams({
+    q,
+    pageSize: '1',
+    fields: 'files(id,name,mimeType,webViewLink)',
+    supportsAllDrives: 'true',
+    includeItemsFromAllDrives: 'true',
+  });
+  const data = await callGoogle<{
+    files?: Array<{
+      id: string;
+      name: string;
+      mimeType: string;
+      webViewLink?: string;
+    }>;
+  }>(`${DRIVE_BASE}?${params.toString()}`);
+  const f = data.files?.[0];
+  if (!f) return null;
+  return {
+    id: f.id,
+    name: f.name,
+    mimeType: f.mimeType,
+    url: f.webViewLink ?? `https://drive.google.com/drive/folders/${f.id}`,
+  };
+}
+
+function quotaHint(err: unknown): unknown {
+  if (
+    err instanceof SheetsApiError &&
+    err.status === 403 &&
+    /quota/i.test(err.message) &&
+    credentialIdentity().kind === 'service_account'
+  ) {
+    return new SheetsApiError(
+      403,
+      'A service account has no Drive storage of its own, so it can only create files inside a ' +
+        'shared drive. Pass a `folder` that lives in a shared drive the service account is a ' +
+        'member of (Content manager or above).',
+    );
+  }
+  return err;
+}
+
+export async function createFolder(
+  parentId: string,
+  name: string,
+): Promise<DriveFile> {
+  try {
+    const f = await callGoogle<{
+      id: string;
+      name: string;
+      mimeType: string;
+      webViewLink?: string;
+    }>(
+      `${DRIVE_BASE}?${new URLSearchParams({
+        fields: 'id,name,mimeType,webViewLink',
+        supportsAllDrives: 'true',
+      }).toString()}`,
+      {
+        method: 'POST',
+        body: { name, mimeType: FOLDER_MIME, parents: [parentId] },
+      },
+    );
+    return {
+      id: f.id,
+      name: f.name,
+      mimeType: f.mimeType,
+      url: f.webViewLink ?? `https://drive.google.com/drive/folders/${f.id}`,
+    };
+  } catch (err) {
+    throw quotaHint(err);
+  }
+}
+
+/** Whether an upload-session URL is Google's own. The bytes and the access
+ *  token go to that URL, so nothing else is accepted. */
+function isGoogleApiUrl(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === 'https:' && hostname.endsWith('.googleapis.com');
+  } catch {
+    return false;
+  }
+}
+
+export interface UploadedFile {
+  id: string;
+  name: string;
+  url: string;
+}
+
+/** Drive v3 resumable upload: one request opens the session with the metadata,
+ *  a second PUT sends all the bytes to the session URL. (Multipart is capped at
+ *  5 MB, which is too small for a ZIP.) */
+export async function uploadFile(
+  file: LocalFile,
+  parentId: string,
+): Promise<UploadedFile> {
+  try {
+    const params = new URLSearchParams({
+      uploadType: 'resumable',
+      supportsAllDrives: 'true',
+      fields: 'id,name,webViewLink',
+    });
+    const startHeaders = await authHeaders({
+      'Content-Type': 'application/json; charset=UTF-8',
+      'X-Upload-Content-Type': file.mime,
+      'X-Upload-Content-Length': String(file.size),
+    });
+    const start = await fetch(
+      `https://www.googleapis.com/upload/drive/v3/files?${params.toString()}`,
+      {
+        method: 'POST',
+        headers: startHeaders,
+        body: JSON.stringify({ name: file.name, parents: [parentId] }),
+      },
+    );
+    if (!start.ok) throw await googleError(start);
+    const location = start.headers.get('location');
+    if (!location) {
+      throw new SheetsApiError(
+        502,
+        'Drive did not return an upload session URL for the resumable upload.',
+      );
+    }
+    if (!isGoogleApiUrl(location)) {
+      throw new SheetsApiError(
+        502,
+        'The upload session URL is not on googleapis.com, so the file was not sent.',
+      );
+    }
+    const put = await fetch(location, {
+      method: 'PUT',
+      headers: await authHeaders({
+        'Content-Type': file.mime,
+        'Content-Length': String(file.size),
+      }),
+      body: readFileSync(file.path),
+    });
+    if (!put.ok) throw await googleError(put);
+    const f = (await put.json()) as {
+      id: string;
+      name: string;
+      webViewLink?: string;
+    };
+    return {
+      id: f.id,
+      name: f.name,
+      url: f.webViewLink ?? `https://drive.google.com/file/d/${f.id}/view`,
+    };
+  } catch (err) {
+    throw quotaHint(err);
+  }
+}
+
+/** Append one audit line per uploaded file to the same JSONL as the sheet
+ *  writes. Best-effort, like logWrite, and reported to the caller. */
+export function logUpload(entry: {
+  folderId: string;
+  parentId: string;
+  localPath: string;
+  name: string;
+  size: number;
+  mime: string;
+  driveId: string;
+  url: string;
+}): { logged: boolean; path: string; error?: string } {
+  try {
+    mkdirSync(LOG_DIR, { recursive: true });
+    appendFileSync(
+      LOG_PATH,
+      `${JSON.stringify({
+        at: new Date().toISOString(),
+        type: 'drive_upload',
+        ...entry,
+      })}\n`,
+      { mode: 0o600 },
+    );
+    return { logged: true, path: LOG_PATH };
+  } catch (err) {
+    return {
+      logged: false,
+      path: LOG_PATH,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
 }
 
 /** Who the credential acts as. Used by the whoami tool to prove which
