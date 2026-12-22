@@ -249,12 +249,14 @@ supported: the service account acts only as itself.
 | `drive.readonly` | Find spreadsheets by name; read an `.xlsx` before converting it.                                                                               |
 | `drive.file`     | Create the converted Sheet and the files `drive_upload` uploads. Scoped to files this app creates — it can never touch the rest of your Drive. |
 
-**Narrowing them:** if you always paste explicit spreadsheet links and never convert `.xlsx`,
+**Narrowing them:** if you always paste explicit spreadsheet links and never convert `.xlsx` or
+upload files,
 drop `drive.readonly` from both the consent screen and `SCOPES` in `src/auth.ts` and
 `scripts/mint-token.mjs`, and re-mint. Keep `drive.file`: the account check at mint time and
-`sheet_whoami` read Drive's `about` endpoint, which accepts it. You lose `sheet_locate` and
-`sheet_import_xlsx`; everything else keeps working — and the app no longer asks for a
-_restricted_ scope at all.
+`sheet_whoami` read Drive's `about` endpoint, which accepts it. You lose `sheet_locate`,
+`sheet_import_xlsx` and `drive_upload` into folders this app did not create (it has to see the
+folder first); everything else keeps working — and the app no longer asks for a _restricted_
+scope at all.
 
 ### Credentials
 
