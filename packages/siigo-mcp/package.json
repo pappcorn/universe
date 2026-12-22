@@ -1,6 +1,6 @@
 {
   "name": "@pappcorn/siigo-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "MCP server for Siigo Nube (Colombia) — look up and create third parties, sales invoices, purchase invoices, support documents, accounting journals and payment receipts through Siigo's official API, every write previewed and confirmed, the environment declared and checked against the credential. Uses your own Siigo API credential.",
   "license": "MIT",
   "repository": {
@@ -39,7 +39,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.6.7"
   },
   "engines": {

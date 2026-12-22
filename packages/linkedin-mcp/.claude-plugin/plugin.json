@@ -1,7 +1,7 @@
 {
   "name": "linkedin-mcp",
   "displayName": "LinkedIn Pages",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Publish to your organization's LinkedIn Page (text, image, PDF document, article link card), read and answer comments as the Page, and read basic Page analytics, through LinkedIn's official Community Management API. Every post and comment is previewed and confirmed. Requires your own LinkedIn app approved for that API. Your credentials stay on your machine.",
   "author": { "name": "PappCorn" },
   "homepage": "https://github.com/pappcorn/universe/tree/main/packages/linkedin-mcp",

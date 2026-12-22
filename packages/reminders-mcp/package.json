@@ -1,6 +1,6 @@
 {
   "name": "@pappcorn/reminders-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "MCP server for Apple Reminders on macOS: list, read, create, complete and update reminders through the Reminders app on your own Mac. No account, no token, no network.",
   "license": "MIT",
   "repository": {
@@ -39,7 +39,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.6.7"
   },
   "engines": {

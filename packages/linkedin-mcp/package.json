@@ -1,6 +1,6 @@
 {
   "name": "@pappcorn/linkedin-mcp",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "MCP server for LinkedIn Pages — publish posts (text, image, PDF document, article link card), read and answer comments, and read basic analytics AS YOUR ORGANIZATION'S PAGE, through LinkedIn's official Community Management API. Uses your own LinkedIn app.",
   "license": "MIT",
   "repository": {
@@ -41,7 +41,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.6.7"
   },
   "engines": {

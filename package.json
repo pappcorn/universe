@@ -12,12 +12,12 @@
   "devDependencies": {
     "@nx/js": "23.3.0",
     "@swc-node/register": "~1.12.1",
-    "@swc/core": "~1.16.30",
+    "@swc/core": "~1.16.31",
     "@swc/helpers": "~0.5.24",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "nx": "23.3.0",
-    "prettier": "^3.10.2",
+    "prettier": "^3.10.3",
     "tslib": "^2.9.1",
     "typescript": "~6.0.3"
   },

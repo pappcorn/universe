@@ -3,6 +3,12 @@
 All notable changes to `@pappcorn/gmail-mcp`. This project follows
 [semantic versioning](https://semver.org/).
 
+## 0.4.2
+
+### Changed
+
+- Updated dependencies (#132). The bundled server was rebuilt with them.
+
 ## 0.4.1
 
 ### Security

@@ -3,6 +3,12 @@
 All notable changes to `@pappcorn/linkedin-mcp`. This project follows
 [semantic versioning](https://semver.org/).
 
+## 0.3.3
+
+### Changed
+
+- Updated dependencies (#132). The bundled server was rebuilt with them.
+
 ## 0.3.2
 
 ### Security
