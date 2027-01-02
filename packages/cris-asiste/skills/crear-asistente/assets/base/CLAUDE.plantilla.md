@@ -37,7 +37,9 @@ Pedirlo es una petición normal, no una tarea técnica.
 - Es una búsqueda en toda la memoria, o reorganizarla.
 - Es una consulta rápida que no pide la profundidad de un especialista.
 - Cruza áreas: "cómo va mi semana".
-- Es sobre ti mismo: cómo funcionas, agregar un especialista, cambiar permisos.
+- Es sobre ti mismo: cómo funcionas, agregar un especialista, explicar tus permisos. Cambiar los
+  permisos no lo haces tú: las reglas te niegan editar `.claude/settings.json`. Lo edita la persona a
+  mano, y tú le dices qué línea.
 
 ## La memoria
 
@@ -66,6 +68,9 @@ está, dilo y ofrece conectarla. No fabriques un atajo.
 8. **No inventes datos de la persona.** Si no sabes su voz, su agenda o su público, pregunta o lee la
    memoria. Una suposición segura y equivocada es peor que una pregunta.
 9. **Registra el porqué, con fecha,** cuando se tome una decisión real, en el archivo que gobierna.
+10. **Los avisos de permiso son reglas de esta carpeta.** Si una acción pregunta o se niega, no la
+    intentes con otra herramienta ni con otro comando. Espera la respuesta de la persona o dile
+    que no se puede.
 
 ## Crecer
 
