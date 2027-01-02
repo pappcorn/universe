@@ -83,9 +83,26 @@ Los especialistas se cargan al iniciar. Cierra Claude Code y ábrelo de nuevo en
 Antes de enviar, publicar, crear, cambiar o borrar algo en un servicio conectado, y antes de borrar
 un archivo, tu asistente se detiene y te muestra un aviso con lo que va a hacer. Léelo. Si es
 justo lo que pediste, acepta solo esa vez. Si no lo es, o no lo entiendes, di que no y pregúntale
-qué quería hacer. Algunas cosas las tiene prohibidas y no las hace aunque se lo pidas, como leer
-archivos de claves o cambiar sus propias reglas. Esas reglas viven en un archivo de la carpeta, no
-dependen de que el asistente se acuerde.
+qué quería hacer. Otras cosas las tiene negadas aunque se lo pidas: las reglas le niegan abrir los
+archivos de claves más comunes y editar su propio archivo de reglas, y si intenta cambiarlo por
+otro camino, Claude te pregunta. Esas reglas viven en un archivo de la carpeta, no dependen de que
+el asistente se acuerde. Reducen lo que puede pasar sin que lo veas, pero no lo cubren todo: tú
+sigues siendo quien aprueba lo importante.
+
+### Si creaste tu asistente antes de la versión 0.1.6
+
+Un asistente creado antes de esta versión conserva su archivo de reglas anterior y no trae estos
+avisos. Para ponerlo al día sin perder su memoria:
+
+1. Abre el archivo
+   [`ajustes.json`](https://github.com/pappcorn/universe/blob/main/packages/cris-asiste/skills/crear-asistente/assets/base/ajustes.json)
+   de esta versión y copia todo su contenido.
+2. Pégaselo a tu asistente debajo de este mensaje: **"Actualiza tus reglas de permisos. Reemplaza
+   todo el contenido del archivo .claude/settings.json de esta carpeta por el texto que va abajo,
+   sin cambiarle nada, y dime cuando termines."**
+3. Cierra Claude y vuelve a abrirlo en esa carpeta.
+
+Si le habías agregado permisos propios a la lista permitida, vuelve a agregarlos a mano.
 
 ## Primera semana
 
@@ -114,7 +131,7 @@ Una lista corta para que el asistente se vuelva tuyo. Marca lo que vayas haciend
 ## Si algo sale mal
 
 - **No aparece mi asistente nuevo:** cierra y abre Claude Code en la carpeta.
-- **Me pide permiso a cada rato:** los avisos al enviar, publicar, crear, cambiar o borrar algo en un servicio conectado, y al borrar archivos, son a propósito. Si un aviso de otro tipo se repite mucho, pregúntale a tu asistente qué línea habría que agregar a la lista permitida de `.claude/settings.json`. Él te la dicta, pero no puede cambiar ese archivo: lo abres tú y la agregas tú.
+- **Me pide permiso a cada rato:** los avisos al enviar, publicar, crear, cambiar o borrar algo en un servicio conectado, y al borrar archivos, son a propósito. Si un aviso de otro tipo se repite mucho, pregúntale a tu asistente qué línea habría que agregar a la lista permitida de `.claude/settings.json`. Él te la dicta, pero las reglas le niegan editar ese archivo: lo abres tú y la agregas tú.
 - **El script dice que la carpeta tiene contenido:** usa una carpeta nueva y vacía.
 - **Una conexión falló:** escribe `/mcp` para ver el estado y vuelve a autenticar. Si sigue, pídele ayuda a Cris Coach en pappcorn.ai.
 

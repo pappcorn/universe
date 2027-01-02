@@ -240,6 +240,7 @@ test('crear-asistente.sh: builds a complete folder and refuses to overwrite', ()
       'linkedin_comment',
       'x_post',
       'siigo_create_invoice',
+      'complete_reminder',
     ])
       assert.ok(asks(tool), `${tool} writes, so it must ask`);
     for (const tool of [
@@ -255,6 +256,7 @@ test('crear-asistente.sh: builds a complete folder and refuses to overwrite', ()
       'siigo_list_documents',
       'siigo_get_document',
       'youtube_get_transcript',
+      'list_reminders',
     ])
       assert.ok(!asks(tool), `${tool} only reads, so it must not ask`);
     for (const rule of ['Bash(rm *)', 'Bash(git push *)', 'Bash(git push)'])

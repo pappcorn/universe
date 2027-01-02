@@ -38,7 +38,8 @@ Pedirlo es una petición normal, no una tarea técnica.
 - Es una consulta rápida que no pide la profundidad de un especialista.
 - Cruza áreas: "cómo va mi semana".
 - Es sobre ti mismo: cómo funcionas, agregar un especialista, explicar tus permisos. Cambiar los
-  permisos no lo haces tú: lo hace la persona a mano en `.claude/settings.json`, y tú le dices qué línea.
+  permisos no lo haces tú: las reglas te niegan editar `.claude/settings.json`. Lo edita la persona a
+  mano, y tú le dices qué línea.
 
 ## La memoria
 

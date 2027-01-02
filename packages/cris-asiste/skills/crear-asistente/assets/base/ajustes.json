@@ -132,6 +132,8 @@
       "mcp__*__*Cargar*",
       "mcp__*__*responder*",
       "mcp__*__*Responder*",
+      "mcp__*__*complete*",
+      "mcp__*__*Complete*",
       "mcp__*__*actualizar*",
       "mcp__*__*Actualizar*",
       "mcp__*__add_*",
