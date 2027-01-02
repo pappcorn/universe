@@ -78,6 +78,15 @@ Code (comprueba escribiendo `/mcp`). [CAPTURA 7: /mcp]
 Los especialistas se cargan al iniciar. Cierra Claude Code y ábrelo de nuevo en la misma carpeta. Escribe
 "hola" y verifica que tu asistente se presenta con el nombre y el tono que elegiste.
 
+## Los avisos de permiso
+
+Antes de enviar, publicar, crear, cambiar o borrar algo en un servicio conectado, y antes de borrar
+un archivo, tu asistente se detiene y te muestra un aviso con lo que va a hacer. Léelo. Si es
+justo lo que pediste, acepta solo esa vez. Si no lo es, o no lo entiendes, di que no y pregúntale
+qué quería hacer. Algunas cosas las tiene prohibidas y no las hace aunque se lo pidas, como leer
+archivos de claves o cambiar sus propias reglas. Esas reglas viven en un archivo de la carpeta, no
+dependen de que el asistente se acuerde.
+
 ## Primera semana
 
 Una lista corta para que el asistente se vuelva tuyo. Marca lo que vayas haciendo.
@@ -105,12 +114,12 @@ Una lista corta para que el asistente se vuelva tuyo. Marca lo que vayas haciend
 ## Si algo sale mal
 
 - **No aparece mi asistente nuevo:** cierra y abre Claude Code en la carpeta.
-- **Me pide permiso a cada rato:** dile a tu asistente cuál permiso te pidió y propón agregarlo a la lista permitida en `.claude/settings.json`; él te lo muestra antes.
+- **Me pide permiso a cada rato:** los avisos al enviar, publicar, crear, cambiar o borrar algo en un servicio conectado, y al borrar archivos, son a propósito. Si un aviso de otro tipo se repite mucho, pregúntale a tu asistente qué línea habría que agregar a la lista permitida de `.claude/settings.json`. Él te la dicta, pero no puede cambiar ese archivo: lo abres tú y la agregas tú.
 - **El script dice que la carpeta tiene contenido:** usa una carpeta nueva y vacía.
 - **Una conexión falló:** escribe `/mcp` para ver el estado y vuelve a autenticar. Si sigue, pídele ayuda a Cris Coach en pappcorn.ai.
 
 ## Cuidados
 
 - Tu asistente guarda notas en tu computador. Cópialas de vez en cuando a otro lugar.
-- Nada sale al mundo (correos, mensajes, publicaciones) sin que tú lo apruebes.
+- Nada sale al mundo (correos, mensajes, publicaciones) sin que tú lo apruebes: tu asistente te muestra un aviso antes y tú decides.
 - El asistente ahorra trabajo. No garantiza resultados de negocio.

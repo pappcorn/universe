@@ -39,7 +39,7 @@ mi-asistente/
 └── .claude/
     ├── agents/         los especialistas (pocos, con trabajo claro)
     ├── skills/         procedimientos que sigue
-    └── settings.json   lo que puede hacer sin preguntarte y lo que tiene prohibido
+    └── settings.json   lo que hace sin preguntarte, lo que siempre te pregunta y lo que tiene prohibido
 ```
 
 Un **asistente principal** que te conoce y reparte el trabajo, y **especialistas** pequeños que
@@ -102,8 +102,12 @@ estructura y de estilo, y escribe lo específico con las respuestas:
    enrutadora (frases reales de la persona), herramientas mínimas y límites con su porqué.
 4. **La memoria**: si usa Obsidian (o no usa nada), la carpeta `vault/` con la estructura PARA.
    Si usa Notion, la misma estructura como páginas (ver `references/arquitectura.md`).
-5. **`.claude/settings.json`**: copia `assets/base/ajustes.json` y ajústalo a las herramientas
-   que de verdad usa. Explícale qué permite y qué prohíbe.
+5. **`.claude/settings.json`**: copia `assets/base/ajustes.json` tal cual. Trae tres listas: lo
+   que hace sin preguntar, lo que pregunta siempre (enviar, publicar, crear, cambiar o borrar en
+   un servicio conectado, y borrar archivos) y lo que tiene prohibido. Explícale las tres. Si hace
+   falta, agrega a la lista permitida algo que la persona use a diario. No quites nada de las
+   listas de preguntar ni de prohibido: son las que hacen que el asistente pida el OK antes de
+   actuar, y el asistente no puede cambiarlas después por su cuenta.
 6. **La skill `bobeda`** (cómo ordenar las notas) siempre; la skill `configurar` solo si la
    persona quiere poder rehacer la entrevista después.
 7. **Primera semana**: un archivo `vault/0. Inbox/primera-semana.md` con la lista de

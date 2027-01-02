@@ -59,7 +59,9 @@ Claude Code: es una carpeta con memoria, especialistas y permisos.
   conectarse a un servicio, se conecta con inicio de sesión en el navegador o con el llavero de tu
   computador, nunca pegando una clave en el chat.
 - **No envían nada por ti.** El asistente que arma `/crear-asistente` propone correos y mensajes;
-  tú los apruebas.
+  tú los apruebas. Sus reglas de permisos lo hacen preguntar antes de enviar, publicar, crear,
+  cambiar o borrar algo en un servicio conectado y antes de borrar archivos, y no puede cambiar
+  esas reglas por su cuenta.
 - **No se conectan a internet por su cuenta.** `crear-asistente.sh` solo copia archivos en una
   carpeta nueva y se niega a escribir sobre una que ya tenga contenido.
 

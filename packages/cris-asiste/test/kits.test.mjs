@@ -195,7 +195,28 @@ test('crear-asistente.sh: builds a complete folder and refuses to overwrite', ()
     );
     assert.equal(profile.assistant_name, 'Luna');
     assert.equal(profile.configured, false);
-    JSON.parse(readFileSync(join(dest, '.claude/settings.json'), 'utf8'));
+    const { permissions } = JSON.parse(
+      readFileSync(join(dest, '.claude/settings.json'), 'utf8'),
+    );
+    // The assistant asks before acting outward or deleting because its
+    // permission file says so, not only because CLAUDE.md asks it to.
+    for (const verb of ['send', 'publish', 'create', 'update', 'delete'])
+      for (const v of [verb, verb[0].toUpperCase() + verb.slice(1)])
+        assert.ok(
+          permissions.ask.includes(`mcp__*__*${v}*`),
+          `connector verb "${v}" must ask`,
+        );
+    for (const rule of ['Bash(rm *)', 'Bash(git push *)', 'Bash(git push)'])
+      assert.ok(permissions.ask.includes(rule), `${rule} must ask`);
+    for (const rule of [
+      'Edit(/.claude/settings.json)',
+      'Edit(/.claude/settings.local.json)',
+    ])
+      assert.ok(
+        permissions.deny.includes(rule),
+        `${rule} must be denied: the assistant cannot loosen its own rules`,
+      );
+    assert.equal(permissions.disableBypassPermissionsMode, 'disable');
     for (const a of ['foco', 'escritor']) {
       const fm = frontmatter(
         readFileSync(join(dest, `.claude/agents/${a}.md`), 'utf8'),

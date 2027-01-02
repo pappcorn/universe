@@ -9,9 +9,12 @@
 3. **Doctrina fija, especificidades de la entrevista.** Las reglas de trabajo (fechas absolutas,
    confirmar antes de borrar, no inventar) vienen de serie. Todo lo que es de la persona sale de la
    entrevista. Reemplazar un nombre en una plantilla produce asistentes huecos; por eso se entrevista.
-4. **Permisos explícitos.** `.claude/settings.json` lista lo que puede hacer sin preguntar y lo que
-   tiene prohibido. Limita borrados masivos, comandos de administrador y descargas de programas, pero
-   no es una caja de arena perfecta: la persona sigue siendo quien aprueba lo importante.
+4. **Permisos explícitos.** `.claude/settings.json` trae tres listas: lo que puede hacer sin
+   preguntar, lo que pregunta siempre y lo que tiene prohibido. Pregunta antes de enviar, publicar,
+   crear, cambiar o borrar en un servicio conectado y antes de borrar archivos. Tiene prohibido leer
+   archivos de claves, los comandos de administrador, las descargas de programas, los borrados
+   masivos y cambiar sus propias reglas: ese archivo solo lo edita la persona, a mano. No es una
+   caja de arena perfecta: la persona sigue siendo quien aprueba lo importante.
 
 ## El asistente principal (`CLAUDE.md`)
 
