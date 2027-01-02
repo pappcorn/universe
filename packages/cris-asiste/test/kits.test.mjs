@@ -206,6 +206,57 @@ test('crear-asistente.sh: builds a complete folder and refuses to overwrite', ()
           permissions.ask.includes(`mcp__*__*${v}*`),
           `connector verb "${v}" must ask`,
         );
+    for (const rule of [
+      'mcp__*__*schedule*',
+      'mcp__*__*enviar*',
+      'mcp__*__*_comment',
+      'mcp__*__*_draft',
+      'mcp__*__add_*',
+    ])
+      assert.ok(permissions.ask.includes(rule), `${rule} must ask`);
+    // Real tool names from this repo's connectors: the ones that write must
+    // match an ask rule, the ones that read must not.
+    const asks = (tool) =>
+      permissions.ask.some(
+        (rule) =>
+          rule.startsWith('mcp__') &&
+          new RegExp(
+            `^${rule.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`,
+          ).test(`mcp__server__${tool}`),
+      );
+    for (const tool of [
+      'mail_send',
+      'mail_draft',
+      'mail_label',
+      'mail_archive',
+      'sheet_append',
+      'sheet_update',
+      'sheet_batch_update',
+      'sheet_import_xlsx',
+      'drive_upload',
+      'whatsapp_send_message',
+      'whatsapp_send_template',
+      'linkedin_post',
+      'linkedin_comment',
+      'x_post',
+      'siigo_create_invoice',
+    ])
+      assert.ok(asks(tool), `${tool} writes, so it must ask`);
+    for (const tool of [
+      'mail_search',
+      'mail_read_thread',
+      'mail_whoami',
+      'sheet_read',
+      'sheet_find',
+      'sheet_info',
+      'whatsapp_list_templates',
+      'linkedin_list_comments',
+      'linkedin_page_stats',
+      'siigo_list_documents',
+      'siigo_get_document',
+      'youtube_get_transcript',
+    ])
+      assert.ok(!asks(tool), `${tool} only reads, so it must not ask`);
     for (const rule of ['Bash(rm *)', 'Bash(git push *)', 'Bash(git push)'])
       assert.ok(permissions.ask.includes(rule), `${rule} must ask`);
     for (const rule of [
